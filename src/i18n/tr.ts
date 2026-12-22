@@ -32,7 +32,7 @@ export const tr: TranslationDict = {
     title: 'Okuduğunuz web ne kadar temiz?',
     subtitle:
       'Her site masaüstünde (1440×900) ve mobilde (390×844) başsız Chromium ile işlenir; reklam yoğunluğu, güvenlik, hız ve yerleşim hijyeni açısından nesnel olarak puanlanır.',
-    searchPlaceholder: 'Alan adı arayın (örn. memurlar.net, gov.uk)…',
+    searchPlaceholder: 'Alan adı arayın (örn. totaldrop.app, ozanozdil.com)…',
     searchButton: 'Ara',
     searching: 'Aranıyor…',
     searchEmpty: 'Durumunu kontrol etmek için bir alan adı veya site adı yazın.',

@@ -30,7 +30,7 @@ export const en = {
     title: 'How clean is the web you read?',
     subtitle:
       'Every site is rendered in headless Chromium on desktop (1440×900) and mobile (390×844), scored objectively on ad clutter, security, speed, and layout hygiene.',
-    searchPlaceholder: 'Search a domain (e.g. memurlar.net, gov.uk)…',
+    searchPlaceholder: 'Search a domain (e.g. totaldrop.app, ozanozdil.com)…',
     searchButton: 'Search',
     searching: 'Searching…',
     searchEmpty: 'Type a domain name or site label to check its status.',
