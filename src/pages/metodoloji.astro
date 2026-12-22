@@ -3,11 +3,12 @@ import { env } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import MethodologyView from '../components/MethodologyView.astro';
 import { resolveLocale, t } from '../i18n/index.ts';
+import { buildMethodologyJsonLd, guvenliJsonLd } from '../lib/seo.ts';
 import type { Locale } from '../lib/types.ts';
 
 export const prerender = false;
 
-const runtimeEnv = env as unknown as { CONTACT_EMAIL?: string };
+const runtimeEnv = env as unknown as { SITE_URL?: string; CONTACT_EMAIL?: string };
 const headerLocale = Astro.request.headers.get('x-score-locale');
 const locale: Locale =
   headerLocale === 'tr' || headerLocale === 'en'
@@ -20,15 +21,29 @@ const locale: Locale =
 
 const dict = t(locale);
 const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+const siteOrigin = (runtimeEnv.SITE_URL || Astro.site?.origin || 'https://score.ozanozdil.com')
+  .trim()
+  .replace(/\/+$/, '');
+const pageTitle = `${dict.methodology.title} — ${dict.meta.siteName}`;
+const methodologyJsonLd = buildMethodologyJsonLd({
+  siteOrigin,
+  locale,
+  title: dict.methodology.title,
+  description: dict.methodology.subtitle,
+  currentPath: '/metodoloji',
+});
 ---
 
 <BaseLayout
-  title={`${dict.methodology.title} — ${dict.meta.siteName}`}
+  title={pageTitle}
   description={dict.methodology.subtitle}
   locale={locale}
   currentPath="/metodoloji"
+  image="/og-default.png"
+  imageAlt={pageTitle}
   maxWidthClass="max-w-5xl"
   contactEmail={contactEmail}
 >
+  <script slot="head" type="application/ld+json" set:html={guvenliJsonLd(methodologyJsonLd)} />
   <MethodologyView locale={locale} />
 </BaseLayout>

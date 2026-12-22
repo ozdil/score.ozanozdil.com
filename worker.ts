@@ -3,7 +3,18 @@
 
 import { handle as astroHandle } from '@astrojs/cloudflare/handler';
 import { resolveLocale } from './src/i18n/index.ts';
-import { getSiteByDomain, listPublishedActiveSites } from './src/lib/db.ts';
+import {
+  getSiteByDomain,
+  listLeaderboard,
+  listPublishedActiveSites,
+  listUnmeasuredSites,
+} from './src/lib/db.ts';
+import {
+  buildLlmsFullTxt,
+  buildLlmsTxt,
+  buildRobotsTxt,
+  buildSitemapXml,
+} from './src/lib/seo.ts';
 import type { D1LikeDatabase } from './src/lib/types.ts';
 import type { BrowserBindingLike } from './src/scanner/browser-run.ts';
 import type { ScannerEngine } from './src/scanner/engine.ts';
@@ -15,7 +26,7 @@ import {
 import { handleAdminApi } from './src/worker/api-admin.ts';
 import { handlePublicApi } from './src/worker/api-public.ts';
 import { verifyAdminRequest, type AuthEnv } from './src/worker/auth.ts';
-import { escapeXml, renderBadgeSvg } from './src/worker/badges.ts';
+import { renderBadgeSvg } from './src/worker/badges.ts';
 import { buildEdgeCacheKey, getEdgeCache } from './src/worker/cache.ts';
 import { cspBasligi, CSP_RAPOR_YOLU, TRUSTED_TYPES_RAPOR_BASLIGI, yeniNonce } from './src/worker/csp.ts';
 import { serveMediaFromR2 } from './src/worker/media.ts';
@@ -69,7 +80,6 @@ export interface WorkerDeps {
 const DEFAULT_SITE_URL = 'https://score.ozanozdil.com';
 const HSTS = 'max-age=31536000; includeSubDomains; preload';
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
-const ISO_DATE_RE = /^(\d{4}-\d{2}-\d{2})/;
 
 const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'X-Content-Type-Options': 'nosniff',
@@ -383,49 +393,40 @@ export async function handleRequest(
       return new Response(res.body, { status: res.status, headers });
     }
 
-    // Dynamic robots.txt
+    // Dynamic robots.txt (search engines + AI crawlers + Content-Signal + llms.txt pointers)
     if (isReadMethod && pLower === '/robots.txt') {
       const origin = getSiteOrigin(env);
-      const body = [
-        'User-agent: *',
-        'Disallow: /admin',
-        'Disallow: /api/',
-        'Disallow: /itiraz',
-        'Disallow: /appeal',
-        'Allow: /',
-        '',
-        `Sitemap: ${origin}/sitemap.xml`,
-        '',
-      ].join('\n');
+      const body = buildRobotsTxt(origin);
       return plainTextResponse(request.method === 'HEAD' ? '' : body, 200, {
         'Cache-Control': 'public, max-age=3600',
       });
     }
 
-    // Dynamic sitemap.xml (core routes + published active sites only)
+    // Dynamic LLM discovery documents: /llms.txt, /.well-known/llms.txt, /llms-full.txt
+    if (
+      isReadMethod &&
+      (pLower === '/llms.txt' || pLower === '/.well-known/llms.txt' || pLower === '/llms-full.txt')
+    ) {
+      const origin = getSiteOrigin(env);
+      const [leaderboard, unmeasured] = await Promise.all([
+        listLeaderboard(env.DB, { order: 'desc', limit: 100 }),
+        listUnmeasuredSites(env.DB),
+      ]);
+      const body =
+        pLower === '/llms-full.txt'
+          ? buildLlmsFullTxt(origin, leaderboard, unmeasured)
+          : buildLlmsTxt(origin, leaderboard, unmeasured);
+      return plainTextResponse(request.method === 'HEAD' ? '' : body, 200, {
+        'Cache-Control': 'public, max-age=3600',
+        'x-markdown-tokens': String(Math.ceil(body.length / 4)),
+      });
+    }
+
+    // Dynamic sitemap.xml (core routes with hreflang alternates + published active sites only)
     if (isReadMethod && pLower === '/sitemap.xml') {
       const origin = getSiteOrigin(env);
       const activeSites = await listPublishedActiveSites(env.DB);
-      const urls: string[] = [
-        `<url><loc>${escapeXml(`${origin}/`)}</loc></url>`,
-        `<url><loc>${escapeXml(`${origin}/metodoloji`)}</loc></url>`,
-        `<url><loc>${escapeXml(`${origin}/methodology`)}</loc></url>`,
-      ];
-      for (const site of activeSites) {
-        const loc = escapeXml(`${origin}/s/${encodeURIComponent(site.domain)}`);
-        const dateMatch = site.last_scanned_at ? ISO_DATE_RE.exec(site.last_scanned_at) : null;
-        if (dateMatch) {
-          urls.push(`<url><loc>${loc}</loc><lastmod>${escapeXml(dateMatch[1]!)}</lastmod></url>`);
-        } else {
-          urls.push(`<url><loc>${loc}</loc></url>`);
-        }
-      }
-      const xml = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        ...urls,
-        '</urlset>',
-      ].join('\n');
+      const xml = buildSitemapXml(origin, activeSites);
       const headers = new Headers(BASE_SECURITY_HEADERS);
       headers.set('Content-Type', 'application/xml; charset=utf-8');
       headers.set('Cache-Control', 'public, max-age=3600');
@@ -473,10 +474,15 @@ export async function handleRequest(
     const hasNonLangParams = [...url.searchParams.keys()].some((key) => key !== 'lang');
     const canUseEdgeCache = isReadMethod && isCacheableHtmlRoute(pLower) && !hasNonLangParams;
     const edgeCache = canUseEdgeCache ? getEdgeCache() : undefined;
+    const explicitLang = url.searchParams.get('lang');
+    const edgeCacheUrl = new URL(trimTrailingSlash(pLower), url.origin);
+    if (explicitLang === 'en' || explicitLang === 'tr') {
+      edgeCacheUrl.searchParams.set('lang', explicitLang);
+    }
     const edgeCacheReq = edgeCache
       ? new Request(
           buildEdgeCacheKey(
-            new URL(trimTrailingSlash(pLower), url.origin),
+            edgeCacheUrl,
             locale,
             env.CF_VERSION_METADATA?.id,
           ),

@@ -44,9 +44,10 @@
   interface Props {
     locale: Locale;
     turnstileSiteKey?: string;
+    initialQuery?: string;
   }
 
-  let { locale, turnstileSiteKey = '' }: Props = $props();
+  let { locale, turnstileSiteKey = '', initialQuery = '' }: Props = $props();
   let dict = $derived(t(locale));
 
   let query = $state('');
@@ -455,6 +456,13 @@
         dialog.removeEventListener('pointerdown', onPointerDown);
         dialog.removeEventListener('pointerup', onPointerUp);
       };
+    }
+
+    const seeded = initialQuery.trim();
+    if (seeded) {
+      query = seeded;
+      dropdownOpen = true;
+      void runSearch(seeded);
     }
   });
 

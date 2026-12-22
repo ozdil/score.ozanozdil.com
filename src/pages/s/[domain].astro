@@ -10,7 +10,8 @@ import {
   getSiteByDomain,
   normalizeDomainKey,
 } from '../../lib/db.ts';
-import { appealPath, formatUtcDateTime } from '../../lib/format.ts';
+import { appealPath, formatScore, formatUtcDateTime } from '../../lib/format.ts';
+import { buildReportJsonLd, guvenliJsonLd } from '../../lib/seo.ts';
 import type { D1LikeDatabase, Locale, ScanRow } from '../../lib/types.ts';
 
 export const prerender = false;
@@ -118,11 +119,28 @@ const pageTitle = (() => {
 const pageDescription = (() => {
   if (viewMode === 'removed') return dict.report.nonActive.removedBody;
   if (viewMode === 'not_found') return dict.report.nonActive.notFoundBody;
+  if (site && viewMode === 'scored' && site.overall_score !== null) {
+    const gradePart = site.grade ? ` (${site.grade})` : '';
+    return locale === 'tr'
+      ? `${site.display_name} (${site.domain}) web kalite puanı: ${formatScore(site.overall_score)}/100${gradePart}. Reklam: ${formatScore(site.score_ads)}, Güvenlik: ${formatScore(site.score_security)}, Hız: ${formatScore(site.score_perf)}, Yerleşim: ${formatScore(site.score_layout)}.`
+      : `${site.display_name} (${site.domain}) web quality score: ${formatScore(site.overall_score)}/100${gradePart}. Ads: ${formatScore(site.score_ads)}, Security: ${formatScore(site.score_security)}, Speed: ${formatScore(site.score_perf)}, Layout: ${formatScore(site.score_layout)}.`;
+  }
   if (site && viewMode === 'scored') {
     return `${site.display_name} (${site.domain}) — ${dict.meta.defaultDescription}`;
   }
   return dict.meta.defaultDescription;
 })();
+
+const reportJsonLd =
+  viewMode === 'scored' && site
+    ? buildReportJsonLd({
+        siteOrigin,
+        locale,
+        site,
+        title: pageTitle,
+        description: pageDescription,
+      })
+    : null;
 
 const nonActiveCopy = (() => {
   if (!site) return { title: dict.report.nonActive.notFoundTitle, body: dict.report.nonActive.notFoundBody };
@@ -161,10 +179,14 @@ const countryLabel = site
   locale={locale}
   currentPath={canonical ? `/s/${encodeURIComponent(canonical)}` : Astro.url.pathname}
   image={ogImage}
+  imageAlt={site ? `${site.display_name} (${site.domain}) — ${dict.meta.siteName}` : pageTitle}
   noindex={isNoindex}
   maxWidthClass="max-w-5xl"
   contactEmail={contactEmail}
 >
+  {reportJsonLd && (
+    <script slot="head" type="application/ld+json" set:html={guvenliJsonLd(reportJsonLd)} />
+  )}
   {viewMode === 'scored' && site ? (
     <ReportView
       client:load

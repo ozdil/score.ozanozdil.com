@@ -10,6 +10,7 @@ interface Props {
   locale: Locale;
   currentPath?: string;
   image?: string;
+  imageAlt?: string;
   imageSize?: { width: number; height: number };
   noindex?: boolean;
   includeTurnstile?: boolean;
@@ -23,6 +24,7 @@ const {
   description,
   currentPath = Astro.url.pathname,
   image,
+  imageAlt,
   imageSize = { width: 1200, height: 630 },
   noindex = false,
   includeTurnstile = false,
@@ -39,11 +41,15 @@ const robotsContent = noindex
 
 const siteOrigin = Astro.site || new URL('https://score.ozanozdil.com');
 const canonicalPath = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : '/';
-const canonicalURL = new URL(canonicalPath, siteOrigin);
-const ogImageURL = image ? new URL(image, canonicalURL) : undefined;
-
 const isMethodology = canonicalPath === '/methodology' || canonicalPath === '/metodoloji';
 const isAppeal = canonicalPath === '/appeal' || canonicalPath === '/itiraz';
+const langParam = Astro.url.searchParams.get('lang');
+const isExplicitLang = !isMethodology && !isAppeal && (langParam === 'en' || langParam === 'tr');
+const canonicalURL = isExplicitLang
+  ? new URL(`${canonicalPath}?lang=${langParam}`, siteOrigin)
+  : new URL(canonicalPath, siteOrigin);
+const ogImageURL = image ? new URL(image, siteOrigin) : undefined;
+const ogImageAlt = imageAlt || pageTitle;
 
 const altEnURL = isMethodology
   ? new URL('/methodology', siteOrigin)
@@ -72,6 +78,13 @@ const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="text-scale" content="scale" />
 
+    <!-- Favicon, Touch Icons & Web App Manifest -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
     <link rel="preload" href="/fonts/source-serif-4/source-serif-4-tr-opsz-normal.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
     <link rel="preload" href="/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Regular-tr.woff2" as="font" type="font/woff2" crossorigin />
 
@@ -80,6 +93,9 @@ const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
     <link rel="alternate" hreflang="tr" href={altTrURL} />
     <link rel="alternate" hreflang="x-default" href={xDefaultURL} />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM Context (llms.txt)" />
+    <link rel="alternate" type="text/plain" href="/llms-full.txt" title="Full LLM Documentation (llms-full.txt)" />
+    <link rel="help" href="/llms.txt" title="AI Agent Guidelines" />
     <meta name="generator" content={Astro.generator} />
 
     <meta name="robots" content={robotsContent} />
@@ -103,6 +119,7 @@ const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
         <meta property="og:image" content={ogImageURL} />
         <meta property="og:image:width" content={String(imageSize.width)} />
         <meta property="og:image:height" content={String(imageSize.height)} />
+        <meta property="og:image:alt" content={ogImageAlt} />
       </>
     )}
 
@@ -110,7 +127,14 @@ const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
     <meta name="twitter:url" content={canonicalURL} />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={pageDescription} />
-    {ogImageURL && <meta name="twitter:image" content={ogImageURL} />}
+    <meta name="twitter:site" content="@ozanozdil" />
+    <meta name="twitter:creator" content="@ozanozdil" />
+    {ogImageURL && (
+      <>
+        <meta name="twitter:image" content={ogImageURL} />
+        <meta name="twitter:image:alt" content={ogImageAlt} />
+      </>
+    )}
 
     <!-- Anti-FOUC theme bootstrap; hashed into src/worker/csp-ozetleri.json by prebuild -->
     <meta name="color-scheme" content="light dark" />

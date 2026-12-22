@@ -62,6 +62,9 @@ export async function purgeDomainEdgeCache(
     const reportUrl = new URL(`/s/${encoded}`, origin);
     for (const locale of LOCALES) {
       targets.push(buildEdgeCacheKey(reportUrl, locale, options.versionId));
+      const langUrl = new URL(`/s/${encoded}`, origin);
+      langUrl.searchParams.set('lang', locale);
+      targets.push(buildEdgeCacheKey(langUrl, locale, options.versionId));
     }
     targets.push(`${origin}/badge/${encoded}.svg`);
     targets.push(`${origin}/og/${encoded}.png`);

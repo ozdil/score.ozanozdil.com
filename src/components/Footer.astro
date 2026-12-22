@@ -18,12 +18,14 @@ const columns = [
       { href: '/', label: dict.nav.top100 },
       { href: methodologyPath(locale), label: dict.footer.methodology },
       { href: appealPath(locale), label: dict.footer.appeal },
+      { href: '/llms.txt', label: 'llms.txt' },
     ],
   },
   {
     title: dict.footer.projectHeading,
     links: [
       { href: 'https://ozanozdil.com', label: 'ozanozdil.com' },
+      { href: 'https://totaldrop.app', label: 'totaldrop.app' },
       { href: 'https://github.com/ozdil/score.ozanozdil.com', label: dict.footer.sourceCode },
       ...(contactEmail
         ? [{ href: `mailto:${contactEmail}`, label: dict.footer.contact }]

@@ -1416,23 +1416,33 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
     assert.equal(renders, before + 3);
     assert.equal(store.size, 1);
 
-    const secondEn = await handleRequest(
+    // Explicit ?lang=en uses its own cache entry so its self-canonical URL never collides with bare /.
+    const firstLangEn = await handleRequest(
       new Request('https://score.ozanozdil.com/?lang=en'),
       env,
     );
-    assert.equal(renders, before + 3, 'Expected edge cache hit for bare / and ?lang=en');
-    assert.equal(await secondEn.text(), bodyEn1);
+    const bodyLangEn = await firstLangEn.text();
+    assert.equal(renders, before + 4);
+    assert.equal(store.size, 2);
+    assert.notEqual(bodyLangEn, bodyEn1);
 
-    // Filtered request after bare / is cached must still bypass cache and render fresh.
+    const secondLangEn = await handleRequest(
+      new Request('https://score.ozanozdil.com/?lang=en'),
+      env,
+    );
+    assert.equal(renders, before + 4, 'Expected edge cache hit for repeated /?lang=en');
+    assert.equal(await secondLangEn.text(), bodyLangEn);
+
+    // Filtered request after bare / and ?lang=en are cached must still bypass cache and render fresh.
     const filteredAfterCache = await handleRequest(
       new Request('https://score.ozanozdil.com/?cat=gov&sort=asc', {
         headers: { 'Accept-Language': 'en-US' },
       }),
       env,
     );
-    assert.equal(renders, before + 4);
-    assert.equal(await filteredAfterCache.text(), `<html>render-${before + 4}-?cat=gov&sort=asc</html>`);
-    assert.equal(store.size, 1);
+    assert.equal(renders, before + 5);
+    assert.equal(await filteredAfterCache.text(), `<html>render-${before + 5}-?cat=gov&sort=asc</html>`);
+    assert.equal(store.size, 2);
 
     // Different locale gets distinct cache entry.
     const firstTr = await handleRequest(
@@ -1440,8 +1450,8 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
       env,
     );
     assert.equal(firstTr.headers.get('Content-Language'), 'tr');
-    assert.equal(renders, before + 5);
-    assert.equal(store.size, 2);
+    assert.equal(renders, before + 6);
+    assert.equal(store.size, 3);
 
     // Cache hit still gets a fresh CSP nonce per request.
     const hitA = await handleRequest(new Request('https://score.ozanozdil.com/', { headers: { 'Accept-Language': 'en-US' } }), env);

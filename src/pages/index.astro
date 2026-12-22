@@ -6,12 +6,14 @@ import Leaderboard from '../components/svelte/Leaderboard.svelte';
 import { resolveLocale, t } from '../i18n/index.ts';
 import { listLeaderboard, listUnmeasuredSites } from '../lib/db.ts';
 import { SITE_CATEGORIES, formatScore } from '../lib/format.ts';
+import { buildHomeJsonLd, guvenliJsonLd } from '../lib/seo.ts';
 import type { D1LikeDatabase, Locale } from '../lib/types.ts';
 
 export const prerender = false;
 
 const runtimeEnv = env as unknown as {
   DB: D1LikeDatabase;
+  SITE_URL?: string;
   TURNSTILE_SITE_KEY?: string;
   CONTACT_EMAIL?: string;
 };
@@ -46,9 +48,22 @@ const initialCategory = (SITE_CATEGORIES as readonly string[]).includes(rawCat) 
 const rawCountry = Astro.url.searchParams.get('country')?.trim().toUpperCase() ?? '';
 const initialCountry = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : '';
 const initialSort: 'desc' | 'asc' = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
+const initialQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 120);
 
+const siteOrigin = (runtimeEnv.SITE_URL || Astro.site?.origin || 'https://score.ozanozdil.com')
+  .trim()
+  .replace(/\/+$/, '');
 const turnstileSiteKey = (runtimeEnv.TURNSTILE_SITE_KEY ?? '').trim();
 const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+
+const homeJsonLd = buildHomeJsonLd({
+  siteOrigin,
+  locale,
+  description: dict.meta.defaultDescription,
+  rows,
+  averageScore,
+  unmeasuredCount: unmeasured.length,
+});
 ---
 
 <BaseLayout
@@ -56,10 +71,13 @@ const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
   description={dict.meta.defaultDescription}
   locale={locale}
   currentPath="/"
+  image="/og-default.png"
+  imageAlt="score.ozanozdil.com — Web Page Quality Grader"
   includeTurnstile={true}
   maxWidthClass="max-w-6xl"
   contactEmail={contactEmail}
 >
+  <script slot="head" type="application/ld+json" set:html={guvenliJsonLd(homeJsonLd)} />
   <div class="home-shell">
     <section class="hero" aria-labelledby="hero-title">
       <p class="ust-satir">{dict.hero.eyebrow}</p>
@@ -75,6 +93,7 @@ const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
           client:load
           locale={locale}
           turnstileSiteKey={turnstileSiteKey}
+          initialQuery={initialQuery}
         />
       </div>
 
