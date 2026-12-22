@@ -592,7 +592,8 @@ export async function runSiteScan(
               const sdProbe = sdRes.probe;
               sampleDesktopBreakdown =
                 sdProbe.outcome === 'ok' && sdProbe.metrics ? scoreMetrics(sdProbe.metrics) : null;
-              entries.push(toPreparedScanEntry('sample', sdProbe, sampleDesktopBreakdown, scannedAt));
+              const sdEntry = toPreparedScanEntry('sample', sdProbe, sampleDesktopBreakdown, scannedAt);
+              entries.push(sdEntry);
 
               if (sdProbe.outcome === 'ok' && sampleDesktopBreakdown) {
                 const smRes = await safeScanViewport(engine, site.sample_url, 'mobile', scanRegion);
@@ -602,6 +603,19 @@ export async function runSiteScan(
                 entries.push(toPreparedScanEntry('sample', smProbe, sampleMobileBreakdown, scannedAt));
 
                 sampleOutcome = resolveCombinedOutcome(sdProbe.outcome, smProbe.outcome);
+                if (sampleOutcome !== 'ok') {
+                  // Discard partial sample/desktop capture so no orphan screenshot or un-paired score is written.
+                  sampleDesktopBreakdown = null;
+                  sdEntry.screenshotBytes = null;
+                  sdEntry.screenshotContentType = null;
+                  sdEntry.item.screenshot_key = null;
+                  sdEntry.item.scoring_version = null;
+                  sdEntry.item.total_score = null;
+                  sdEntry.item.score_ads = null;
+                  sdEntry.item.score_security = null;
+                  sdEntry.item.score_perf = null;
+                  sdEntry.item.score_layout = null;
+                }
                 samplePaywall =
                   sampleOutcome === 'paywall' ||
                   sampleOutcome === 'login_wall' ||
@@ -634,7 +648,12 @@ export async function runSiteScan(
             if (sampleOutcome === 'ok' && sampleDesktopBreakdown && sampleMobileBreakdown) {
               sampleAggregate = aggregatePair(sampleDesktopBreakdown, sampleMobileBreakdown);
             } else if (sampleState.holdPreviousSampleScore) {
-              const prevSampleRows = await getLastValidSampleScans(db, site.id, SCORING_VERSION);
+              const prevSampleRows = await getLastValidSampleScans(
+                db,
+                site.id,
+                SCORING_VERSION,
+                site.sample_url,
+              );
               const held = computeAggregateFromSampleRows(prevSampleRows);
               if (held) {
                 sampleAggregate = held.aggregate;
@@ -775,10 +794,11 @@ export async function runSiteScan(
       !nextState.keepScore &&
       skipReason !== 'ssrf_blocked' &&
       (nextState.status === 'blocked_waf' ||
+        nextState.status === 'blocked_robots' ||
         nextState.status === 'paywall' ||
         nextState.status === 'error')
     ) {
-      // Render offline neutral N/A OG PNG for unmeasured non-opt-out terminal states.
+      // Render offline neutral N/A OG PNG for unmeasured terminal states (never crawls the target site).
       ogImageKey = await uploadOgCard(
         buildOgCardInput(site, nextState.status, null, null, null, scannedAt, scanRegion),
       );
@@ -949,7 +969,11 @@ export async function runCronTick(
       }
     }
   } finally {
-    await setMeta(env.DB, 'last_cron_at', nowIso);
+    try {
+      await setMeta(env.DB, 'last_cron_at', nowIso);
+    } catch {
+      // Best-effort metadata update; avoid masking scan results on transient D1 errors.
+    }
   }
 
   return { processed: results.length, results };

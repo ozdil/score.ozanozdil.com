@@ -4,7 +4,7 @@
 import { handle as astroHandle } from '@astrojs/cloudflare/handler';
 import { resolveLocale } from './src/i18n/index.ts';
 import { getSiteByDomain, listPublishedActiveSites } from './src/lib/db.ts';
-import type { D1LikeDatabase, Locale } from './src/lib/types.ts';
+import type { D1LikeDatabase } from './src/lib/types.ts';
 import type { BrowserBindingLike } from './src/scanner/browser-run.ts';
 import type { ScannerEngine } from './src/scanner/engine.ts';
 import {
@@ -16,8 +16,11 @@ import { handleAdminApi } from './src/worker/api-admin.ts';
 import { handlePublicApi } from './src/worker/api-public.ts';
 import { verifyAdminRequest, type AuthEnv } from './src/worker/auth.ts';
 import { escapeXml, renderBadgeSvg } from './src/worker/badges.ts';
-import { cspBasligi, TRUSTED_TYPES_RAPOR_BASLIGI, yeniNonce } from './src/worker/csp.ts';
+import { buildEdgeCacheKey, getEdgeCache } from './src/worker/cache.ts';
+import { cspBasligi, CSP_RAPOR_YOLU, TRUSTED_TYPES_RAPOR_BASLIGI, yeniNonce } from './src/worker/csp.ts';
 import { serveMediaFromR2 } from './src/worker/media.ts';
+
+export { buildEdgeCacheKey };
 
 export interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -189,20 +192,6 @@ function etagMatches(ifNoneMatch: string | null, currentEtag: string): boolean {
     .some((entry) => entry === '*' || entry === currentEtag || entry.replace(/^W\//, '') === cleanCurrent);
 }
 
-/** Builds a deterministic edge cache key incorporating locale and deploy version metadata. */
-export function buildEdgeCacheKey(
-  url: URL,
-  locale: Locale,
-  versionId?: string | null,
-): string {
-  const keyed = new URL(url.toString());
-  keyed.searchParams.set('__locale', locale);
-  if (versionId && versionId.trim()) {
-    keyed.searchParams.set('__v', versionId.trim());
-  }
-  return keyed.toString();
-}
-
 const HTML_CACHE_TTL = 300;
 
 function trimTrailingSlash(pLower: string): string {
@@ -232,10 +221,6 @@ function isCacheableHtmlRoute(pLower: string): boolean {
     return false;
   }
   return true;
-}
-
-function getEdgeCache(): Cache | undefined {
-  return (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
 }
 
 function cloneRequestWithHeaders(request: Request, extra: Record<string, string>): Request {
@@ -348,7 +333,7 @@ export async function handleRequest(
         ETag: etag,
         'Access-Control-Allow-Origin': '*',
         'Cross-Origin-Resource-Policy': 'cross-origin',
-        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+        'Content-Security-Policy': "default-src 'none'",
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Strict-Transport-Security': HSTS,
@@ -505,6 +490,7 @@ export async function handleRequest(
         applyBaseSecurityHeaders(hitHeaders);
         hitHeaders.set('Content-Security-Policy', csp);
         hitHeaders.set('Content-Security-Policy-Report-Only', TRUSTED_TYPES_RAPOR_BASLIGI);
+        hitHeaders.set('Reporting-Endpoints', `csp="${CSP_RAPOR_YOLU}"`);
         hitHeaders.set('Content-Language', locale);
         hitHeaders.set('Vary', 'Accept-Language, Cookie');
         if (request.method === 'HEAD') {
@@ -547,6 +533,7 @@ export async function handleRequest(
     if (contentType.includes('text/html')) {
       headers.set('Content-Security-Policy', csp);
       headers.set('Content-Security-Policy-Report-Only', TRUSTED_TYPES_RAPOR_BASLIGI);
+      headers.set('Reporting-Endpoints', `csp="${CSP_RAPOR_YOLU}"`);
       headers.set('Content-Language', locale);
       headers.set('Vary', 'Accept-Language, Cookie');
     }

@@ -94,7 +94,7 @@ export interface ScannerEngine {
 const MAX_SNIPPET_BYTES = 16 * 1024;
 const MAX_ROBOTS_BYTES = 64 * 1024;
 const ROBOTS_TIMEOUT_MS = 5_000;
-const FRAME_ANCESTORS_RE = /(?:^|;)\s*frame-ancestors\b/i;
+const FRAME_ANCESTORS_RE = /(?:^|[;,])\s*frame-ancestors\b/i;
 const NOSNIFF_RE = /\bnosniff\b/i;
 const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 const CF_RAY_COLO_RE = /-([A-Za-z]{3})$/;

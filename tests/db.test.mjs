@@ -11,6 +11,7 @@ import {
   getSiteByDomain,
   getLatestScansForSite,
   getLatestValidScansForSite,
+  getLastValidSampleScans,
   getScoreHistory,
   searchSites,
   upsertSite,
@@ -807,3 +808,123 @@ test('scan jobs, cron scheduling, suggestions, appeals, and getAdminStats work e
   assert.equal(stats.runningJobs, 0);
   assert.equal(stats.optOutCount, 0);
 });
+
+test('regression: getLatestValidScansForSite requires complete (desktop+mobile) pair sharing one scan_group_id', async () => {
+  const db = createMockD1();
+  const site = await upsertSite(db, {
+    domain: 'paired.example',
+    display_name: 'Paired Example',
+    category: 'news',
+    country: 'TR',
+    homepage_url: 'https://paired.example/',
+    sample_url: 'https://paired.example/a',
+  });
+
+  await saveScanGroup(db, {
+    siteId: site.id,
+    scanGroupId: 'grp-complete',
+    scannedAt: '2026-12-01T10:00:00.000Z',
+    nextScanAt: '2026-12-08T10:00:00.000Z',
+    scoringVersion: '1.0.0',
+    status: 'active',
+    consecutiveFailures: 0,
+    sampleConsecutiveFailures: 0,
+    keepScore: false,
+    overallScore: 80,
+    grade: 'B',
+    scoreAds: 80,
+    scoreSecurity: 80,
+    scorePerf: 80,
+    scoreLayout: 80,
+    scans: [
+      {
+        page_kind: 'home',
+        viewport: 'desktop',
+        target_url: 'https://paired.example/',
+        outcome: 'ok',
+        scoring_version: '1.0.0',
+        total_score: 78,
+        screenshot_key: 'scans/paired.example/grp-complete/home-desktop.webp',
+        scanned_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        page_kind: 'home',
+        viewport: 'mobile',
+        target_url: 'https://paired.example/',
+        outcome: 'ok',
+        scoring_version: '1.0.0',
+        total_score: 82,
+        screenshot_key: 'scans/paired.example/grp-complete/home-mobile.webp',
+        scanned_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        page_kind: 'sample',
+        viewport: 'desktop',
+        target_url: 'https://paired.example/a',
+        outcome: 'ok',
+        scoring_version: '1.0.0',
+        total_score: 70,
+        screenshot_key: 'scans/paired.example/grp-complete/sample-desktop.webp',
+        scanned_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        page_kind: 'sample',
+        viewport: 'mobile',
+        target_url: 'https://paired.example/a',
+        outcome: 'ok',
+        scoring_version: '1.0.0',
+        total_score: 74,
+        screenshot_key: 'scans/paired.example/grp-complete/sample-mobile.webp',
+        scanned_at: '2026-12-01T10:00:00.000Z',
+      },
+    ],
+  });
+
+  // Newer partial group: desktop ok, mobile error -> must NOT mix desktop from grp-partial with mobile from grp-complete.
+  await saveScanGroup(db, {
+    siteId: site.id,
+    scanGroupId: 'grp-partial',
+    scannedAt: '2026-12-08T10:00:00.000Z',
+    nextScanAt: '2026-12-15T10:00:00.000Z',
+    status: 'stale',
+    consecutiveFailures: 1,
+    sampleConsecutiveFailures: 0,
+    keepScore: true,
+    scans: [
+      {
+        page_kind: 'home',
+        viewport: 'desktop',
+        target_url: 'https://paired.example/',
+        outcome: 'ok',
+        scoring_version: '1.0.0',
+        total_score: 99,
+        screenshot_key: 'scans/paired.example/grp-partial/home-desktop.webp',
+        scanned_at: '2026-12-08T10:00:00.000Z',
+      },
+      {
+        page_kind: 'home',
+        viewport: 'mobile',
+        target_url: 'https://paired.example/',
+        outcome: 'error',
+        error_reason: 'timeout',
+        screenshot_key: null,
+        scanned_at: '2026-12-08T10:00:00.000Z',
+      },
+    ],
+  });
+
+  const valid = await getLatestValidScansForSite(db, site.id);
+  const homeRows = valid.filter((r) => r.page_kind === 'home');
+  assert.equal(homeRows.length, 2);
+  assert.deepEqual(
+    homeRows.map((r) => r.scan_group_id),
+    ['grp-complete', 'grp-complete'],
+  );
+
+  // Item 6: getLastValidSampleScans filters by target_url so editing sample_url never holds old article score.
+  const sameUrl = await getLastValidSampleScans(db, site.id, '1.0.0', 'https://paired.example/a');
+  assert.equal(sameUrl.length, 2);
+  const differentUrl = await getLastValidSampleScans(db, site.id, '1.0.0', 'https://paired.example/b');
+  assert.equal(differentUrl.length, 0);
+});
+

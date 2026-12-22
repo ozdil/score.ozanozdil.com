@@ -177,10 +177,12 @@
     appealStateFilter ? appeals.filter((a) => a.state === appealStateFilter) : appeals,
   );
 
-  function setNotice(kind: 'ok' | 'warn' | 'err', text: string, r2Failed: string[] = []) {
+  function setNotice(kind: 'ok' | 'warn' | 'err', text: string, r2Failed?: string[]) {
     noticeKind = kind;
     noticeText = text;
-    failedR2Keys = r2Failed;
+    if (r2Failed !== undefined) {
+      failedR2Keys = r2Failed;
+    }
   }
 
   function clearNotice() {
@@ -800,7 +802,7 @@
                 <th>{dict.admin.fields.category}</th>
                 <th>{dict.admin.fields.country}</th>
                 <th>{dict.admin.fields.published}</th>
-                <th>{dict.admin.sections.sites}</th>
+                <th>{dict.admin.fields.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -814,7 +816,7 @@
                       <span class="site-sub">{site.display_name}</span>
                       {#if site.sample_consecutive_failures > 2}
                         <span class="badge-danger tabular-nums">
-                          sample fail ×{site.sample_consecutive_failures}
+                          {dict.admin.messages.sampleFailLabel} ×{site.sample_consecutive_failures}
                         </span>
                       {/if}
                     </div>
@@ -898,7 +900,7 @@
                         </label>
                         <label>
                           <span>{dict.admin.fields.country}</span>
-                          <input type="text" maxlength="2" minlength="2" bind:value={editCountry} />
+                          <input type="text" maxlength="2" minlength="2" pattern={'[A-Za-z]{2}'} bind:value={editCountry} />
                         </label>
                         <label>
                           <span>{dict.admin.fields.status}</span>
@@ -965,7 +967,7 @@
           </label>
           <label>
             <span>{dict.admin.fields.country}</span>
-            <input type="text" maxlength="2" minlength="2" bind:value={addCountry} />
+            <input type="text" maxlength="2" minlength="2" pattern={'[A-Za-z]{2}'} bind:value={addCountry} />
           </label>
         </div>
         <label>
@@ -1001,7 +1003,7 @@
           </label>
           <label>
             <span>{dict.admin.fields.defaultCountry}</span>
-            <input type="text" maxlength="2" minlength="2" bind:value={bulkDefaultCountry} />
+            <input type="text" maxlength="2" minlength="2" pattern={'[A-Za-z]{2}'} bind:value={bulkDefaultCountry} />
           </label>
         </div>
         <label class="check-label">

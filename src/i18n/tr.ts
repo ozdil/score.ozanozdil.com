@@ -228,6 +228,8 @@ export const tr: TranslationDict = {
     nonActive: {
       pendingTitle: 'İlk tarama bekleniyor',
       pendingBody: 'Bu site katalogda yer alıyor ancak henüz taranmadı.',
+      pausedTitle: 'Tarama duraklatıldı',
+      pausedBody: 'Bu site için planlı taramalar geçici olarak duraklatıldı. Şu anda puan gösterilmiyor.',
       blockedWafTitle: 'WAF veya bot doğrulaması nedeniyle engellendi',
       blockedWafBody:
         'Otomatik ölçüm bir güvenlik duvarı veya bot doğrulaması tarafından engellendi. Puan veya doğrulama ekran görüntüsü yayımlanmaz.',
@@ -487,6 +489,7 @@ export const tr: TranslationDict = {
       bulkHint: 'Satır başına bir http(s) URL ya da site nesnelerinden oluşan JSON dizisi yapıştırın (en fazla 100).',
       defaultCategory: 'Varsayılan kategori (satır modu)',
       defaultCountry: 'Varsayılan ülke (satır modu)',
+      actions: 'İşlemler',
     },
     states: {
       all: 'Tümü',
@@ -524,6 +527,7 @@ export const tr: TranslationDict = {
       confirmDelete:
         'Bu siteyi silmek, kapsam dışı listesine eklemeden D1 kayıtlarını ve R2 ekran görüntülerini siler.',
       sampleAlertBanner: 'örnek sayfa art arda 2’den fazla başarısız oldu — Siteler sekmesinde sample_url kontrol edin.',
+      sampleFailLabel: 'örnek sayfa hatası',
       createdLabel: 'Eklenen',
       updatedLabel: 'Güncellenen',
       skippedLabel: 'Atlanan (kapsam dışı)',

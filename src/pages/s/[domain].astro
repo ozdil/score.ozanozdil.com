@@ -99,7 +99,7 @@ if (viewMode === 'scored' && site) {
 
 const isNoindex = !site || site.status !== 'active';
 const ogImage =
-  viewMode === 'scored' && site?.og_image_key
+  viewMode !== 'not_found' && viewMode !== 'removed' && site?.og_image_key
     ? `/og/${encodeURIComponent(site.domain)}.png`
     : undefined;
 
@@ -135,8 +135,9 @@ const nonActiveCopy = (() => {
       return { title: dict.report.nonActive.paywallTitle, body: dict.report.nonActive.paywallBody };
     case 'error':
       return { title: dict.report.nonActive.errorTitle, body: dict.report.nonActive.errorBody };
-    case 'pending':
     case 'paused':
+      return { title: dict.report.nonActive.pausedTitle, body: dict.report.nonActive.pausedBody };
+    case 'pending':
     default:
       return { title: dict.report.nonActive.pendingTitle, body: dict.report.nonActive.pendingBody };
   }

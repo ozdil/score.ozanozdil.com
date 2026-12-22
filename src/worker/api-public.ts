@@ -2,6 +2,7 @@
 //   GET  /api/search?q=<str>
 //   POST /api/suggest
 //   POST /api/appeal
+//   POST /api/csp-rapor
 // Pure Web APIs only — zero Node built-ins.
 
 import {
@@ -21,6 +22,7 @@ import type {
 } from '../lib/types.ts';
 import { SsrfBlockedError, assertSafePublicUrl } from '../scanner/ssrf.ts';
 import { InvalidUrlError, normalizeTargetUrl } from '../scanner/url.ts';
+import { CSP_RAPOR_YOLU } from './csp.ts';
 import { hashIpAddress, verifyTurnstileToken } from './turnstile.ts';
 
 export interface RateLimitBindingLike {
@@ -501,8 +503,187 @@ async function handleAppeal(
   );
 }
 
+const CSP_REPORT_MAX_BYTES = 8 * 1024;
+const MAX_CSP_REPORTS_LOGGED = 10;
+const MAX_CSP_FIELD_LEN = 300;
+
+async function readTextWithLimit(request: Request, maxBytes: number): Promise<string> {
+  const contentLengthHeader = request.headers.get('Content-Length');
+  if (contentLengthHeader !== null) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await request.body?.cancel?.().catch(() => undefined);
+      throw new PayloadTooLargeError(maxBytes);
+    }
+  }
+  if (request.body === null) {
+    return '';
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new PayloadTooLargeError(maxBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    return '';
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return textDecoder.decode(combined);
+  } catch {
+    throw new InvalidJsonError('Invalid UTF-8 body');
+  }
+}
+
+function truncateCspField(value: unknown): string | number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? trimmed.slice(0, MAX_CSP_FIELD_LEN) : undefined;
+  }
+  return undefined;
+}
+
+function summarizeCspReport(raw: unknown): Record<string, string | number>[] {
+  const out: Record<string, string | number>[] = [];
+
+  const pushLegacy = (reportObj: Record<string, unknown>) => {
+    const entry: Record<string, string | number> = {};
+    for (const key of [
+      'document-uri',
+      'effective-directive',
+      'violated-directive',
+      'blocked-uri',
+      'source-file',
+      'line-number',
+      'column-number',
+      'disposition',
+    ]) {
+      const val = truncateCspField(reportObj[key]);
+      if (val !== undefined) entry[key] = val;
+    }
+    if (Object.keys(entry).length > 0) out.push(entry);
+  };
+
+  if (Array.isArray(raw)) {
+    for (const item of raw.slice(0, MAX_CSP_REPORTS_LOGGED)) {
+      if (!isPlainObject(item)) continue;
+      const body = isPlainObject(item.body) ? item.body : item;
+      const entry: Record<string, string | number> = {};
+      const typeVal = truncateCspField(item.type);
+      if (typeVal !== undefined) entry.type = typeVal;
+      for (const key of [
+        'documentURL',
+        'effectiveDirective',
+        'blockedURL',
+        'sourceFile',
+        'lineNumber',
+        'columnNumber',
+        'disposition',
+      ]) {
+        const val = truncateCspField(body[key]);
+        if (val !== undefined) entry[key] = val;
+      }
+      if (Object.keys(entry).length > 0) out.push(entry);
+    }
+    return out;
+  }
+
+  if (isPlainObject(raw)) {
+    if (isPlainObject(raw['csp-report'])) {
+      pushLegacy(raw['csp-report']);
+    } else {
+      pushLegacy(raw);
+    }
+  }
+  return out;
+}
+
+async function handleCspReport(request: Request, env: PublicApiEnv): Promise<Response> {
+  if (request.method !== 'POST') {
+    return apiJson({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+  }
+
+  const ip = getClientIp(request);
+  if (!(await checkRateLimit(env.API_SINIRI, ip))) {
+    return apiJson({ error: 'rate_limited' }, 429, {
+      'Retry-After': '60',
+      'X-Robots-Tag': 'noindex, nofollow',
+    });
+  }
+
+  let rawText: string;
+  try {
+    rawText = await readTextWithLimit(request, CSP_REPORT_MAX_BYTES);
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
+      return apiJson({ error: 'payload_too_large' }, 413);
+    }
+    return apiJson({ error: 'invalid_json' }, 400);
+  }
+
+  if (!rawText.trim()) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return apiJson({ error: 'invalid_json' }, 400);
+  }
+
+  const reports = summarizeCspReport(parsed);
+  console.log(
+    JSON.stringify({
+      event: 'csp_report',
+      count: reports.length,
+      reports,
+    }),
+  );
+
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+}
+
 /**
- * Dispatches public `/api/*` endpoints (`search`, `suggest`, `appeal`).
+ * Dispatches public `/api/*` endpoints (`search`, `suggest`, `appeal`, `csp-rapor`).
  * Returns `null` when the pathname does not match a public API route.
  */
 export async function handlePublicApi(
@@ -526,6 +707,9 @@ export async function handlePublicApi(
   }
   if (pathname === '/api/appeal') {
     return handleAppeal(request, env, options);
+  }
+  if (pathname === CSP_RAPOR_YOLU) {
+    return handleCspReport(request, env);
   }
 
   return null;

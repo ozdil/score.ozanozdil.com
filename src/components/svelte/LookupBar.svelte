@@ -141,7 +141,7 @@
         return true;
       }
       try {
-        turnstileEl.innerHTML = '';
+        turnstileEl.replaceChildren();
         turnstileWidgetId = api.render(turnstileEl, {
           sitekey: trimmedSiteKey,
           theme: currentTheme(),

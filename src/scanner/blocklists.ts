@@ -340,6 +340,31 @@ export const ACCEPT_KEYWORDS_TR: readonly string[] = [
   'izin ver',
 ] as const;
 
+/** Bilingual cookie/consent banner keywords shared between DOM probe script and detectors. */
+export const COOKIE_BANNER_KEYWORDS_TR: readonly string[] = [
+  'çerez',
+  'çerezler',
+  'çerezleri',
+  'kvkk',
+  'kişisel veri',
+  'kişisel veriler',
+  'aydınlatma metni',
+  'gizlilik tercihleri',
+  'onay yönetimi',
+  'veri işleme',
+] as const;
+
+export const COOKIE_BANNER_KEYWORDS_EN: readonly string[] = [
+  'cookie',
+  'cookies',
+  'consent',
+  'gdpr',
+  'privacy preferences',
+  'manage preferences',
+  'your privacy choices',
+  'we value your privacy',
+] as const;
+
 /** Standard reduced Chrome User-Agent strings so ad networks serve real rendered layouts. */
 export const STANDARD_CHROME_UA_DESKTOP =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';

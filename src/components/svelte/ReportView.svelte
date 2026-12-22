@@ -259,7 +259,13 @@
         </div>
         <div>
           <dt>{dict.report.scoringVersion}</dt>
-          <dd class="tabular-nums">v{activeScan?.scoring_version ?? site.scoring_version ?? '—'}</dd>
+          <dd class="tabular-nums">
+            {#if activeScan?.scoring_version ?? site.scoring_version}
+              v{activeScan?.scoring_version ?? site.scoring_version}
+            {:else}
+              —
+            {/if}
+          </dd>
         </div>
       </dl>
     </div>

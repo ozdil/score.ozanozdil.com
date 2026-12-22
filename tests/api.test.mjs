@@ -1396,3 +1396,223 @@ test('regression: partial POST/bulk preserve existing metadata and suggestions r
   assert.equal((await reApprove.json()).error, 'already_reviewed');
 });
 
+test('regression: remove, delete, and appeal resolve_remove purge edge cache entries', async () => {
+  const deletedUrls = [];
+  const originalCaches = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match() {
+        return undefined;
+      },
+      async put() {},
+      async delete(req) {
+        deletedUrls.push(typeof req === 'string' ? req : req.url);
+        return true;
+      },
+    },
+  };
+
+  try {
+    const env = makeEnv({
+      SITE_URL: ORIGIN,
+      CF_VERSION_METADATA: { id: 'ver-7' },
+    });
+
+    const sRemove = await upsertSite(env.DB, {
+      domain: 'purge-remove.example',
+      display_name: 'Purge Remove',
+      category: 'news',
+      country: 'TR',
+      homepage_url: 'https://purge-remove.example/',
+    });
+    const remRes = await handleRequest(
+      new Request(`${ORIGIN}/api/admin/sites/${sRemove.id}/remove`, {
+        method: 'POST',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ reason: 'owner_request' }),
+      }),
+      env,
+    );
+    assert.equal(remRes.status, 200);
+    for (const expected of [
+      `${ORIGIN}/s/purge-remove.example?__locale=en&__v=ver-7`,
+      `${ORIGIN}/s/purge-remove.example?__locale=tr&__v=ver-7`,
+      `${ORIGIN}/badge/purge-remove.example.svg`,
+      `${ORIGIN}/og/purge-remove.example.png`,
+    ]) {
+      assert.ok(deletedUrls.includes(expected), `Expected purge for ${expected}`);
+    }
+
+    deletedUrls.length = 0;
+    const sDelete = await upsertSite(env.DB, {
+      domain: 'purge-delete.example',
+      display_name: 'Purge Delete',
+      category: 'tech',
+      country: 'US',
+      homepage_url: 'https://purge-delete.example/',
+    });
+    const delRes = await handleRequest(
+      new Request(`${ORIGIN}/api/admin/sites/${sDelete.id}`, {
+        method: 'DELETE',
+        headers: adminHeaders(),
+      }),
+      env,
+    );
+    assert.equal(delRes.status, 200);
+    assert.ok(deletedUrls.includes(`${ORIGIN}/s/purge-delete.example?__locale=en&__v=ver-7`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/s/purge-delete.example?__locale=tr&__v=ver-7`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/badge/purge-delete.example.svg`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/og/purge-delete.example.png`));
+
+    deletedUrls.length = 0;
+    await upsertSite(env.DB, {
+      domain: 'purge-appeal.example',
+      display_name: 'Purge Appeal',
+      category: 'media',
+      country: 'TR',
+      homepage_url: 'https://purge-appeal.example/',
+    });
+    const appeal = env.DB.sqlite
+      .prepare(`INSERT INTO appeals (domain, kind, contact_email, message, ip_hash, state) VALUES ('purge-appeal.example', 'removal', 'a@purge-appeal.example', 'Remove domain please.', 'h9', 'open') RETURNING id`)
+      .get();
+    const appRes = await handleRequest(
+      new Request(`${ORIGIN}/api/admin/appeals/${appeal.id}`, {
+        method: 'PATCH',
+        headers: adminHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ action: 'resolve_remove', reason: 'legal' }),
+      }),
+      env,
+    );
+    assert.equal(appRes.status, 200);
+    assert.ok(deletedUrls.includes(`${ORIGIN}/s/purge-appeal.example?__locale=en&__v=ver-7`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/s/purge-appeal.example?__locale=tr&__v=ver-7`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/badge/purge-appeal.example.svg`));
+    assert.ok(deletedUrls.includes(`${ORIGIN}/og/purge-appeal.example.png`));
+  } finally {
+    globalThis.caches = originalCaches;
+  }
+});
+
+test('regression: POST /api/csp-rapor enforces method, rate limit, 8 KB cap, and returns 204', async () => {
+  const logged = [];
+  const origLog = console.log;
+  console.log = (...args) => logged.push(args.join(' '));
+
+  try {
+    const env = makeEnv();
+
+    const getRes = await handleRequest(new Request(`${ORIGIN}/api/csp-rapor`), env);
+    assert.equal(getRes.status, 405);
+
+    // Legacy report-uri object payload
+    const legacyRes = await handleRequest(
+      new Request(`${ORIGIN}/api/csp-rapor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/csp-report' },
+        body: JSON.stringify({
+          'csp-report': {
+            'document-uri': 'https://score.ozanozdil.com/',
+            'effective-directive': 'script-src-elem',
+            'blocked-uri': 'https://evil.example/x.js',
+          },
+        }),
+      }),
+      env,
+    );
+    assert.equal(legacyRes.status, 204);
+
+    // Modern Reporting API array payload
+    const arrayRes = await handleRequest(
+      new Request(`${ORIGIN}/api/csp-rapor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/reports+json' },
+        body: JSON.stringify([
+          {
+            type: 'csp-violation',
+            body: {
+              documentURL: 'https://score.ozanozdil.com/methodology',
+              effectiveDirective: 'img-src',
+              blockedURL: 'http://insecure.example/a.png',
+            },
+          },
+        ]),
+      }),
+      env,
+    );
+    assert.equal(arrayRes.status, 204);
+    assert.equal(logged.length, 2);
+    assert.equal(JSON.parse(logged[0]).event, 'csp_report');
+    assert.equal(JSON.parse(logged[1]).reports[0].effectiveDirective, 'img-src');
+
+    // Oversized > 8 KB rejected with 413
+    const tooBig = await handleRequest(
+      new Request(`${ORIGIN}/api/csp-rapor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/csp-report' },
+        body: JSON.stringify({ pad: 'x'.repeat(9000) }),
+      }),
+      env,
+    );
+    assert.equal(tooBig.status, 413);
+
+    // Rate limit enforced via API_SINIRI
+    const limitedEnv = makeEnv({
+      API_SINIRI: { async limit() { return { success: false }; } },
+    });
+    const rlRes = await handleRequest(
+      new Request(`${ORIGIN}/api/csp-rapor`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/csp-report' },
+        body: '{}',
+      }),
+      limitedEnv,
+    );
+    assert.equal(rlRes.status, 429);
+    assert.equal(rlRes.headers.get('Retry-After'), '60');
+  } finally {
+    console.log = origLog;
+  }
+});
+
+test('regression: appeal resolve_rescan returns 409 opted_out on concurrent opt-out', async () => {
+  const env = makeEnv();
+  await upsertSite(env.DB, {
+    domain: 'race-rescan.example',
+    display_name: 'Race Rescan',
+    category: 'tech',
+    country: 'US',
+    homepage_url: 'https://race-rescan.example/',
+  });
+  const appeal = env.DB.sqlite
+    .prepare(`INSERT INTO appeals (domain, kind, message, ip_hash, state) VALUES ('race-rescan.example', 'rescan', 'Please re-scan our updated site.', 'h-race', 'open') RETURNING id`)
+    .get();
+
+  let optOutChecks = 0;
+  const racingDb = {
+    prepare(query) {
+      if (query.includes('FROM opt_out_domains')) {
+        optOutChecks += 1;
+        if (optOutChecks >= 2) {
+          env.DB.sqlite
+            .prepare(`INSERT OR IGNORE INTO opt_out_domains (domain, reason) VALUES ('race-rescan.example', 'owner_request')`)
+            .run();
+        }
+      }
+      return env.DB.prepare(query);
+    },
+    batch: env.DB.batch.bind(env.DB),
+  };
+
+  const res = await handleAdminApi(
+    new Request(`${ORIGIN}/api/admin/appeals/${appeal.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'resolve_rescan' }),
+    }),
+    { ...env, DB: racingDb },
+  );
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: 'opted_out' });
+});
+
+

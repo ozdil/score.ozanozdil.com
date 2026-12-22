@@ -14,6 +14,8 @@ import {
   ACCEPT_KEYWORDS_EN,
   ACCEPT_KEYWORDS_TR,
   AD_DOMAINS,
+  COOKIE_BANNER_KEYWORDS_EN,
+  COOKIE_BANNER_KEYWORDS_TR,
   REJECT_KEYWORDS_EN,
   REJECT_KEYWORDS_TR,
   TRACKER_DOMAINS,
@@ -50,30 +52,6 @@ export interface CookieBannerClassification {
 }
 
 const REGEX_CACHE = new Map<string, RegExp>();
-
-const COOKIE_BANNER_KEYWORDS_TR: readonly string[] = [
-  'çerez',
-  'çerezler',
-  'çerezleri',
-  'kvkk',
-  'kişisel veri',
-  'kişisel veriler',
-  'aydınlatma metni',
-  'gizlilik tercihleri',
-  'onay yönetimi',
-  'veri işleme',
-] as const;
-
-const COOKIE_BANNER_KEYWORDS_EN: readonly string[] = [
-  'cookie',
-  'cookies',
-  'consent',
-  'gdpr',
-  'privacy preferences',
-  'manage preferences',
-  'your privacy choices',
-  'we value your privacy',
-] as const;
 
 const STRONG_CHALLENGE_TITLE_PATTERNS: readonly (readonly [string, string])[] = [
   ['just a moment', 'cloudflare_challenge'],

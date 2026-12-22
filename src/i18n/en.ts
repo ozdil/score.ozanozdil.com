@@ -226,6 +226,8 @@ export const en = {
     nonActive: {
       pendingTitle: 'Awaiting initial scan',
       pendingBody: 'This site is in the catalog and has not been scanned yet.',
+      pausedTitle: 'Scanning paused',
+      pausedBody: 'Scheduled scans for this site are temporarily paused. No score is currently shown.',
       blockedWafTitle: 'Blocked by WAF or bot challenge',
       blockedWafBody:
         'Automated measurement was blocked by a firewall or bot challenge. No score or challenge screenshot is published.',
@@ -485,6 +487,7 @@ export const en = {
       bulkHint: 'Paste either one http(s) URL per line or a JSON array of site objects (max 100).',
       defaultCategory: 'Default category (line mode)',
       defaultCountry: 'Default country (line mode)',
+      actions: 'Actions',
     },
     states: {
       all: 'All',
@@ -522,6 +525,7 @@ export const en = {
       confirmDelete:
         'Deleting this site removes all its D1 records and R2 screenshots without adding it to the opt-out list.',
       sampleAlertBanner: 'sample page(s) exceeded 2 consecutive failures — review sample_url in Sites.',
+      sampleFailLabel: 'sample fail',
       createdLabel: 'Created',
       updatedLabel: 'Updated',
       skippedLabel: 'Skipped (opted out)',

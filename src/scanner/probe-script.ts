@@ -13,6 +13,8 @@ import {
   ACCEPT_KEYWORDS_TR,
   AD_DOMAINS,
   CMP_SELECTORS,
+  COOKIE_BANNER_KEYWORDS_EN,
+  COOKIE_BANNER_KEYWORDS_TR,
   REJECT_KEYWORDS_EN,
   REJECT_KEYWORDS_TR,
 } from './blocklists.ts';
@@ -168,6 +170,8 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
     rejectEn: REJECT_KEYWORDS_EN,
     acceptTr: ACCEPT_KEYWORDS_TR,
     acceptEn: ACCEPT_KEYWORDS_EN,
+    cookieTr: COOKIE_BANNER_KEYWORDS_TR,
+    cookieEn: COOKIE_BANNER_KEYWORDS_EN,
     adDomains: AD_DOMAINS,
   });
 
@@ -192,8 +196,8 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
   var acceptTrRes = cfg.acceptTr.map(makeWordRe);
   var acceptEnEntries = cfg.acceptEn.map(function (p) { return { phrase: p, re: makeWordRe(p) }; });
   var disagreeRe = makeWordRe('disagree');
-  var cookieTrRes = ['çerez', 'çerezler', 'çerezleri', 'kvkk', 'kişisel veri', 'aydınlatma metni', 'gizlilik tercihleri', 'onay yönetimi', 'veri işleme'].map(makeWordRe);
-  var cookieEnRes = ['cookie', 'cookies', 'consent', 'gdpr', 'privacy preferences', 'manage preferences', 'your privacy choices', 'we value your privacy'].map(makeWordRe);
+  var cookieTrRes = cfg.cookieTr.map(makeWordRe);
+  var cookieEnRes = cfg.cookieEn.map(makeWordRe);
 
   var classifyButton = function (raw) {
     if (!raw) return null;

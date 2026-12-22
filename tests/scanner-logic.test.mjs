@@ -471,6 +471,11 @@ test('parseSecurityHeaders detects all 6 headers and CSP frame-ancestors fallbac
     permissionsPolicy: true,
   });
 
+  const commaJoined = new Headers({
+    'Content-Security-Policy': "default-src 'self', frame-ancestors 'none'",
+  });
+  assert.equal(parseSecurityHeaders(commaJoined).xFrameOptions, true);
+
   const minimal = new Headers({
     'X-Content-Type-Options': 'invalid',
   });
@@ -1009,3 +1014,131 @@ test('createSingleFlightBrowserGetter shares one launch across concurrent calls 
   await manager.close();
   assert.equal(closed, 2);
 });
+
+test('regression: buildProbeScript detects Turkish cookie banner containing kişisel veriler', async () => {
+  const makeEl = (tag, opts = {}) => {
+    const style = {
+      position: 'static',
+      display: 'block',
+      visibility: 'visible',
+      opacity: '1',
+      zIndex: '0',
+      backgroundColor: 'rgba(0, 0, 0, 0)',
+      overflowY: 'visible',
+      fontSize: '16px',
+      color: 'rgb(0, 0, 0)',
+      fontWeight: '400',
+      borderWidth: '0px',
+      paddingTop: '0px',
+      paddingBottom: '0px',
+      ...(opts.style ?? {}),
+    };
+    const attrs = { ...(opts.attrs ?? {}) };
+    const children = [];
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: opts.id ?? '',
+      className: opts.className ?? '',
+      innerText: opts.innerText ?? '',
+      textContent: opts.innerText ?? '',
+      children,
+      parentElement: null,
+      shadowRoot: null,
+      style,
+      getAttribute: (k) => (k in attrs ? attrs[k] : null),
+      hasAttribute: (k) => k in attrs,
+      getBoundingClientRect: () =>
+        opts.rect ?? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+      contains(other) {
+        if (other === el) return true;
+        return children.some((child) => child.contains(other));
+      },
+      closest() {
+        return null;
+      },
+      append(...nodes) {
+        for (const n of nodes) {
+          n.parentElement = el;
+          children.push(n);
+        }
+      },
+      matches(sel) {
+        return sel.split(',').some((s) => {
+          const t = s.trim();
+          if (t.startsWith('#')) return el.id === t.slice(1);
+          if (t.startsWith('.')) return el.className.split(/\s+/).includes(t.slice(1));
+          return el.tagName.toLowerCase() === t.toLowerCase();
+        });
+      },
+      querySelector(sel) {
+        return el.querySelectorAll(sel)[0] ?? null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const visit = (node) => {
+          for (const child of node.children) {
+            if (child.matches(sel)) out.push(child);
+            visit(child);
+          }
+        };
+        visit(el);
+        return out;
+      },
+    };
+    return el;
+  };
+
+  const html = makeEl('html', { attrs: { lang: 'tr' } });
+  const body = makeEl('body', { innerText: 'Haber içeriği '.repeat(40) });
+  const banner = makeEl('div', {
+    className: 'notice-bar',
+    innerText: 'Bu sitede kişisel veriler korunmaktadır.',
+    style: { position: 'fixed', zIndex: '999', backgroundColor: 'rgba(16, 17, 19, 0.96)' },
+    rect: { left: 0, top: 760, right: 1440, bottom: 900, width: 1440, height: 140 },
+  });
+  banner.append(
+    makeEl('button', {
+      innerText: 'Reddet',
+      rect: { left: 100, top: 820, right: 200, bottom: 860, width: 100, height: 40 },
+    }),
+  );
+  body.append(banner);
+  html.append(body);
+  const all = [html, body, banner, banner.children[0]];
+
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  const prevLocation = globalThis.location;
+
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  globalThis.location = { href: 'https://ornek.tr/', protocol: 'https:' };
+  globalThis.getComputedStyle = (el) => el.style;
+  globalThis.document = {
+    title: 'Örnek',
+    documentElement: html,
+    body,
+    getElementsByTagName: (tag) => (tag === '*' ? all : []),
+    querySelector: (sel) => html.querySelector(sel),
+    querySelectorAll: (sel) => html.querySelectorAll(sel),
+  };
+
+  try {
+    const script = buildProbeScript({
+      viewport: 'desktop',
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      pageHost: 'ornek.tr',
+    });
+    assert.ok(script.includes('kişisel veriler'));
+    const res = await new Function(`return (${script});`)();
+    assert.equal(res.cookieBanner.present, true);
+    assert.equal(res.cookieBanner.hasRejectButton, true);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+    globalThis.location = prevLocation;
+  }
+});
+

@@ -50,12 +50,15 @@ import {
   normalizeApiPathname,
   readJsonWithLimit,
 } from './api-public.ts';
+import { purgeDomainEdgeCache } from './cache.ts';
 import { verifyAdminRequest, type AuthEnv } from './auth.ts';
 
 export interface AdminApiEnv extends AuthEnv {
   DB: D1LikeDatabase;
   MEDIA: R2LikeBucket;
   BROWSER: BrowserBindingLike;
+  SITE_URL?: string;
+  CF_VERSION_METADATA?: { id: string };
 }
 
 export interface AdminApiOptions {
@@ -696,12 +699,23 @@ async function handlePatchSite(
   }
 }
 
-async function handleDeleteSite(id: number, env: AdminApiEnv): Promise<Response> {
+async function handleDeleteSite(
+  id: number,
+  env: AdminApiEnv,
+  requestOrigin: string,
+): Promise<Response> {
   const result = await deleteSiteById(env.DB, id);
   if (!result.deleted) {
     return adminJson({ error: 'not_found' }, 404);
   }
   const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, result.r2KeysToDelete);
+  if (result.domain) {
+    await purgeDomainEdgeCache(result.domain, {
+      requestOrigin,
+      siteUrl: env.SITE_URL,
+      versionId: env.CF_VERSION_METADATA?.id,
+    });
+  }
   return adminJson(
     {
       deleted: true,
@@ -768,6 +782,7 @@ async function handleRemoveSite(
   request: Request,
   id: number,
   env: AdminApiEnv,
+  requestOrigin: string,
 ): Promise<Response> {
   const bodyRes = await readBodyOrError(request, ADMIN_MAX_BYTES, { allowEmpty: true });
   if (!bodyRes.ok) return bodyRes.response;
@@ -800,6 +815,11 @@ async function handleRemoveSite(
 
   const removed = await markSiteRemoved(env.DB, site.domain, reason, appealId);
   const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
+  await purgeDomainEdgeCache(removed.domain, {
+    requestOrigin,
+    siteUrl: env.SITE_URL,
+    versionId: env.CF_VERSION_METADATA?.id,
+  });
 
   return adminJson(
     {
@@ -909,6 +929,7 @@ async function handlePatchAppeal(
   request: Request,
   id: number,
   env: AdminApiEnv,
+  requestOrigin: string,
 ): Promise<Response> {
   const bodyRes = await readBodyOrError(request, ADMIN_MAX_BYTES);
   if (!bodyRes.ok) return bodyRes.response;
@@ -950,6 +971,11 @@ async function handlePatchAppeal(
     }
     const removed = await markSiteRemoved(env.DB, appeal.domain, reason, appeal.id);
     const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
+    await purgeDomainEdgeCache(removed.domain, {
+      requestOrigin,
+      siteUrl: env.SITE_URL,
+      versionId: env.CF_VERSION_METADATA?.id,
+    });
     // Always clear contact email upon permanent removal resolution.
     const updated = await resolveAppeal(env.DB, appeal.id, 'resolved', adminNote, true);
     return adminJson(
@@ -973,15 +999,22 @@ async function handlePatchAppeal(
     if (site.status === 'removed' || (await isOptedOut(env.DB, site.domain))) {
       return adminJson({ error: 'opted_out' }, 409);
     }
-    const job = await enqueueScanJob(env.DB, site.id, 'appeal');
-    const updated = await resolveAppeal(
-      env.DB,
-      appeal.id,
-      'resolved',
-      adminNote,
-      clearEmailFlag,
-    );
-    return adminJson({ appeal: updated, job }, 200);
+    try {
+      const job = await enqueueScanJob(env.DB, site.id, 'appeal');
+      const updated = await resolveAppeal(
+        env.DB,
+        appeal.id,
+        'resolved',
+        adminNote,
+        clearEmailFlag,
+      );
+      return adminJson({ appeal: updated, job }, 200);
+    } catch (err) {
+      if (err instanceof OptedOutDomainError) {
+        return adminJson({ error: 'opted_out' }, 409);
+      }
+      throw err;
+    }
   }
 
   const nextState: AppealState = action === 'dismiss' ? 'dismissed' : 'resolved';
@@ -1072,7 +1105,7 @@ export async function handleAdminApi(
     if (siteActionMatch[2] === 'scan') {
       return handleScanSite(id, url, env, options);
     }
-    return handleRemoveSite(request, id, env);
+    return handleRemoveSite(request, id, env, url.origin);
   }
 
   const siteIdMatch = /^\/api\/admin\/sites\/([^/]+)$/.exec(pathname);
@@ -1090,7 +1123,7 @@ export async function handleAdminApi(
       return handlePatchSite(request, id, env);
     }
     if (request.method === 'DELETE') {
-      return handleDeleteSite(id, env);
+      return handleDeleteSite(id, env, url.origin);
     }
     return adminJson({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PATCH, DELETE' });
   }
@@ -1158,7 +1191,7 @@ export async function handleAdminApi(
       return adminJson({ appeal }, 200);
     }
     if (request.method === 'PATCH') {
-      return handlePatchAppeal(request, id, env);
+      return handlePatchAppeal(request, id, env, url.origin);
     }
     return adminJson({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PATCH' });
   }

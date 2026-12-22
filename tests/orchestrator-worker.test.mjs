@@ -717,7 +717,7 @@ test('runSiteScan skips opted-out domain immediately without calling ScannerEngi
   assert.equal(engineTouched, false);
 });
 
-test('runSiteScan honors robots.txt OzanScoreBot disallow without launching browser', async () => {
+test('runSiteScan honors robots.txt OzanScoreBot disallow without crawling and renders offline neutral OG card', async () => {
   const db = createMockD1();
   const media = createMockR2();
   const site = await upsertSite(db, {
@@ -733,18 +733,19 @@ test('runSiteScan honors robots.txt OzanScoreBot disallow without launching brow
     .prepare(`UPDATE sites SET og_image_key = 'og/norobots.example-old.png', status = 'active', overall_score = 88 WHERE id = ?`)
     .run(site.id);
 
-  let browserCalled = false;
+  let crawlCalled = false;
+  let ogInput = null;
   const engine = {
     async probeHttp(url) {
       return makeHttpProbe(url, { robotsBlocked: true });
     },
     async scanPage() {
-      browserCalled = true;
-      throw new Error('Browser Run must not launch for robots.txt opt-out');
+      crawlCalled = true;
+      throw new Error('Browser Run must not crawl for robots.txt opt-out');
     },
-    async renderOgPng() {
-      browserCalled = true;
-      throw new Error('Browser Run must not render OG for robots.txt opt-out');
+    async renderOgPng(input) {
+      ogInput = input;
+      return new Uint8Array([137, 80, 78, 71, 9, 9]);
     },
   };
 
@@ -755,15 +756,20 @@ test('runSiteScan honors robots.txt OzanScoreBot disallow without launching brow
     scanGroupIdFactory: () => 'grp-robots',
   });
 
-  assert.equal(browserCalled, false);
+  assert.equal(crawlCalled, false);
+  assert.ok(ogInput);
+  assert.equal(ogInput.status, 'blocked_robots');
+  assert.equal(ogInput.overallScore, null);
+  assert.equal(ogInput.grade, null);
   assert.equal(summary.status, 'blocked_robots');
   assert.equal(summary.outcome, 'blocked_robots');
   assert.equal(summary.keepScore, false);
   const updated = await getSiteByDomain(db, 'norobots.example');
   assert.equal(updated.status, 'blocked_robots');
   assert.equal(updated.overall_score, null);
-  assert.equal(updated.og_image_key, null);
-  assert.equal(media.store.size, 0);
+  assert.match(updated.og_image_key, /^og\/norobots\.example-[0-9a-f]{12}\.png$/);
+  assert.equal(media.store.has('og/norobots.example-old.png'), false);
+  assert.equal(media.store.has(updated.og_image_key), true);
 });
 
 test('runSiteScan handles SsrfBlockedError safely without calling Browser Run', async () => {
@@ -1463,9 +1469,127 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
     assert.equal(renders, rendersBeforeHit, 'Expected edge cache hit for /s/unmeasured.example');
     assert.equal(unmeasuredHit.headers.get('X-Robots-Tag'), 'noindex');
     assert.equal(unmeasuredHit.headers.get('Cache-Control'), 'public, max-age=60');
+    assert.equal(unmeasuredHit.headers.get('Reporting-Endpoints'), 'csp="/api/csp-rapor"');
+    assert.equal(unmeasuredMiss.headers.get('Reporting-Endpoints'), 'csp="/api/csp-rapor"');
   } finally {
     globalThis.caches = originalCaches;
   }
 });
+
+test('regression: badge CSP is default-src none, partial sample failure skips desktop upload, and runCronTick guards setMeta', async () => {
+  // 1. Badge CSP strictly default-src 'none'
+  const db = createMockD1();
+  const media = createMockR2();
+  const site = await upsertSite(db, {
+    domain: 'partial-sample.example',
+    display_name: 'Partial Sample',
+    category: 'news',
+    country: 'TR',
+    homepage_url: 'https://partial-sample.example/',
+    sample_url: 'https://partial-sample.example/post',
+  });
+  db.sqlite
+    .prepare(`UPDATE sites SET status = 'active', overall_score = 90, grade = 'A' WHERE id = ?`)
+    .run(site.id);
+
+  const badgeRes = await handleRequest(
+    new Request('https://score.ozanozdil.com/badge/partial-sample.example.svg'),
+    { DB: db, MEDIA: media, BROWSER: { fetch } },
+  );
+  assert.equal(badgeRes.status, 200);
+  assert.equal(badgeRes.headers.get('Content-Security-Policy'), "default-src 'none'");
+
+  // 2. Partial sample failure (desktop ok, mobile error) skips uploading sample-desktop screenshot and nulls score/breakdown
+  const partialEngine = {
+    async probeHttp(url) {
+      return makeHttpProbe(url);
+    },
+    async scanPage(url, viewport) {
+      if (url.includes('/post') && viewport === 'mobile') {
+        return {
+          viewport,
+          targetUrl: url,
+          finalUrl: null,
+          httpStatus: null,
+          outcome: 'timeout',
+          errorReason: 'mobile_timeout',
+          wafReason: null,
+          scanRegion: 'IST',
+          metrics: null,
+          annotations: [],
+          screenshotBytes: null,
+          screenshotContentType: null,
+          durationMs: 20000,
+        };
+      }
+      return makeOkPageProbe(url, viewport, {}, viewport === 'desktop' ? 11 : 12);
+    },
+    async renderOgPng() {
+      return new Uint8Array([1, 2, 3, 4]);
+    },
+  };
+
+  const summary = await runSiteScan(await getSiteByDomain(db, 'partial-sample.example'), {
+    db,
+    media,
+    engine: partialEngine,
+    scanGroupIdFactory: () => 'grp-part-sample',
+  });
+  assert.equal(summary.status, 'active');
+  assert.equal(summary.hasSamplePage, false);
+  assert.equal(
+    media.store.has('scans/partial-sample.example/grp-part-sample/sample-desktop.webp'),
+    false,
+  );
+  const sampleDesktop = db.sqlite
+    .prepare(
+      `SELECT outcome, total_score, scoring_version, screenshot_key FROM scans WHERE site_id = ? AND page_kind = 'sample' AND viewport = 'desktop'`,
+    )
+    .get(site.id);
+  assert.equal(sampleDesktop.total_score, null);
+  assert.equal(sampleDesktop.scoring_version, null);
+  assert.equal(sampleDesktop.screenshot_key, null);
+
+  // 3. runCronTick does not throw when setMeta('last_cron_at', ...) fails
+  const dueSite = await upsertSite(db, {
+    domain: 'meta-fail.example',
+    display_name: 'Meta Fail',
+    category: 'tech',
+    country: 'US',
+    homepage_url: 'https://meta-fail.example/',
+    next_scan_at: '2026-12-01T00:00:00.000Z',
+  });
+  await enqueueScanJob(db, dueSite.id, 'admin');
+  const flakyDb = {
+    prepare(query) {
+      if (query.includes('INSERT INTO meta')) {
+        return {
+          bind() {
+            return {
+              async run() {
+                throw new Error('transient meta write error');
+              },
+            };
+          },
+        };
+      }
+      return db.prepare(query);
+    },
+    batch: db.batch.bind(db),
+  };
+  const tickRes = await runCronTick(
+    { DB: flakyDb, MEDIA: media, BROWSER: { fetch } },
+    {
+      now: new Date('2026-12-22T12:00:00.000Z'),
+      engineFactory: () => ({
+        async probeHttp(url) { return makeHttpProbe(url); },
+        async scanPage(url, vp) { return makeOkPageProbe(url, vp); },
+        async renderOgPng() { return new Uint8Array([1, 2, 3, 4]); },
+      }),
+    },
+  );
+  assert.ok(tickRes.processed >= 1);
+});
+
 
 

@@ -214,33 +214,57 @@ export async function getLatestScansForSite(
 }
 
 /**
- * Returns the latest valid (`outcome = 'ok'` with a numeric `total_score`) scan
- * per `(page_kind, viewport)` so `stale`/`active` reports never mix transient
- * failure rows with retained valid scores or screenshots.
+ * Returns the latest complete `(desktop + mobile)` pair of valid (`outcome = 'ok'`
+ * with a numeric `total_score`) scans sharing a single `scan_group_id` per
+ * `page_kind`, so partial failures can never mix rows across scan groups.
  */
 export async function getLatestValidScansForSite(
   db: D1LikeDatabase,
   siteId: number,
 ): Promise<ScanRow[]> {
+  const aliasedScanColumns = SCAN_COLUMNS.split(', ')
+    .map((col) => `s.${col}`)
+    .join(', ');
   const sql = `
-    SELECT ${SCAN_COLUMNS}
-    FROM (
-      SELECT ${SCAN_COLUMNS},
-        ROW_NUMBER() OVER (
-          PARTITION BY page_kind, viewport
-          ORDER BY scanned_at DESC, id DESC
-        ) AS rn
+    WITH complete_groups AS (
+      SELECT
+        page_kind,
+        scan_group_id,
+        MAX(scanned_at) AS max_scanned_at,
+        MAX(id) AS max_id
       FROM scans
       WHERE site_id = ?
         AND outcome = 'ok'
         AND total_score IS NOT NULL
+        AND viewport IN ('desktop', 'mobile')
+      GROUP BY page_kind, scan_group_id
+      HAVING COUNT(DISTINCT viewport) = 2
+    ),
+    latest_group AS (
+      SELECT
+        page_kind,
+        scan_group_id,
+        ROW_NUMBER() OVER (
+          PARTITION BY page_kind
+          ORDER BY max_scanned_at DESC, max_id DESC
+        ) AS rn
+      FROM complete_groups
     )
-    WHERE rn = 1
+    SELECT ${aliasedScanColumns}
+    FROM scans s
+    INNER JOIN latest_group lg
+      ON lg.page_kind = s.page_kind
+      AND lg.scan_group_id = s.scan_group_id
+      AND lg.rn = 1
+    WHERE s.site_id = ?
+      AND s.outcome = 'ok'
+      AND s.total_score IS NOT NULL
+      AND s.viewport IN ('desktop', 'mobile')
     ORDER BY
-      CASE page_kind WHEN 'home' THEN 0 ELSE 1 END,
-      CASE viewport WHEN 'desktop' THEN 0 ELSE 1 END
+      CASE s.page_kind WHEN 'home' THEN 0 ELSE 1 END,
+      CASE s.viewport WHEN 'desktop' THEN 0 ELSE 1 END
   `;
-  const result = await db.prepare(sql).bind(siteId).all<ScanRow>();
+  const result = await db.prepare(sql).bind(siteId, siteId).all<ScanRow>();
   return result.results;
 }
 
@@ -1242,11 +1266,12 @@ export async function listSiteScreenshotKeys(
     .filter((key): key is string => typeof key === 'string' && key.length > 0);
 }
 
-/** Returns the latest valid `ok` `sample` scan per viewport for the given scoring version. */
+/** Returns the latest valid `ok` `sample` scan per viewport matching scoring version and target URL. */
 export async function getLastValidSampleScans(
   db: D1LikeDatabase,
   siteId: number,
   scoringVersion: string,
+  targetUrl: string,
 ): Promise<
   Array<
     Pick<
@@ -1269,6 +1294,7 @@ export async function getLastValidSampleScans(
       FROM scans
       WHERE site_id = ?
         AND page_kind = 'sample'
+        AND target_url = ?
         AND outcome = 'ok'
         AND scoring_version = ?
         AND total_score IS NOT NULL
@@ -1277,7 +1303,7 @@ export async function getLastValidSampleScans(
   `;
   const result = await db
     .prepare(sql)
-    .bind(siteId, scoringVersion)
+    .bind(siteId, targetUrl, scoringVersion)
     .all<
       Pick<
         ScanRow,
