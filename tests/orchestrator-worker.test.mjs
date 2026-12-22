@@ -1319,7 +1319,17 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
           });
         }
-        return new Response(`<html>render-${renders}</html>`, {
+        if (u.pathname === '/s/unmeasured.example') {
+          return new Response('<html>unmeasured</html>', {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'X-Robots-Tag': 'noindex',
+              'Cache-Control': 'public, max-age=60',
+            },
+          });
+        }
+        return new Response(`<html>render-${renders}-${u.search}</html>`, {
           status: 200,
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
         });
@@ -1351,27 +1361,54 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
     assert.equal(missRes.status, 404);
     assert.equal(store.size, 0);
 
-    // Public GET / caches keyed on pathname + locale + version (ignores unrelated filter params).
+    // Filtered queries (?cat=...) bypass caches.default (neither read nor poison bare /).
     const before = renders;
-    const firstEn = await handleRequest(
+    const filteredNews = await handleRequest(
       new Request('https://score.ozanozdil.com/?cat=news', {
         headers: { 'Accept-Language': 'en-US' },
       }),
       env,
     );
-    const bodyEn1 = await firstEn.text();
-    assert.equal(renders, before + 1);
-    assert.equal(store.size, 1);
+    assert.equal(await filteredNews.text(), `<html>render-${before + 1}-?cat=news</html>`);
+    assert.equal(store.size, 0);
 
-    const secondEn = await handleRequest(
+    const filteredTech = await handleRequest(
       new Request('https://score.ozanozdil.com/?cat=tech', {
         headers: { 'Accept-Language': 'en-US' },
       }),
       env,
     );
-    const bodyEn2 = await secondEn.text();
-    assert.equal(renders, before + 1, 'Expected edge cache hit for same locale & version');
-    assert.equal(bodyEn2, bodyEn1);
+    assert.equal(await filteredTech.text(), `<html>render-${before + 2}-?cat=tech</html>`);
+    assert.equal(store.size, 0);
+
+    // Bare / caches per locale & version.
+    const firstEn = await handleRequest(
+      new Request('https://score.ozanozdil.com/', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    const bodyEn1 = await firstEn.text();
+    assert.equal(renders, before + 3);
+    assert.equal(store.size, 1);
+
+    const secondEn = await handleRequest(
+      new Request('https://score.ozanozdil.com/?lang=en'),
+      env,
+    );
+    assert.equal(renders, before + 3, 'Expected edge cache hit for bare / and ?lang=en');
+    assert.equal(await secondEn.text(), bodyEn1);
+
+    // Filtered request after bare / is cached must still bypass cache and render fresh.
+    const filteredAfterCache = await handleRequest(
+      new Request('https://score.ozanozdil.com/?cat=gov&sort=asc', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    assert.equal(renders, before + 4);
+    assert.equal(await filteredAfterCache.text(), `<html>render-${before + 4}-?cat=gov&sort=asc</html>`);
+    assert.equal(store.size, 1);
 
     // Different locale gets distinct cache entry.
     const firstTr = await handleRequest(
@@ -1379,13 +1416,35 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
       env,
     );
     assert.equal(firstTr.headers.get('Content-Language'), 'tr');
-    assert.equal(renders, before + 2);
+    assert.equal(renders, before + 5);
     assert.equal(store.size, 2);
 
     // Cache hit still gets a fresh CSP nonce per request.
     const hitA = await handleRequest(new Request('https://score.ozanozdil.com/', { headers: { 'Accept-Language': 'en-US' } }), env);
     const hitB = await handleRequest(new Request('https://score.ozanozdil.com/', { headers: { 'Accept-Language': 'en-US' } }), env);
     assert.notEqual(hitA.headers.get('Content-Security-Policy'), hitB.headers.get('Content-Security-Policy'));
+
+    // Cached 200 SSR response retains X-Robots-Tag and upstream Cache-Control TTL on cache HIT.
+    const unmeasuredMiss = await handleRequest(
+      new Request('https://score.ozanozdil.com/s/unmeasured.example', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    assert.equal(unmeasuredMiss.status, 200);
+    assert.equal(unmeasuredMiss.headers.get('X-Robots-Tag'), 'noindex');
+    assert.equal(unmeasuredMiss.headers.get('Cache-Control'), 'public, max-age=60');
+    const rendersBeforeHit = renders;
+
+    const unmeasuredHit = await handleRequest(
+      new Request('https://score.ozanozdil.com/s/unmeasured.example', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    assert.equal(renders, rendersBeforeHit, 'Expected edge cache hit for /s/unmeasured.example');
+    assert.equal(unmeasuredHit.headers.get('X-Robots-Tag'), 'noindex');
+    assert.equal(unmeasuredHit.headers.get('Cache-Control'), 'public, max-age=60');
   } finally {
     globalThis.caches = originalCaches;
   }

@@ -163,11 +163,11 @@
   }
 
   onMount(() => {
-    // Re-sync live query params on mount so edge-cached HTML respects ?cat=&country=&sort= accurately.
+    // Always sync live query params on mount so client state matches the current URL.
     const params = new URLSearchParams(window.location.search);
-    if (params.has('cat')) selectedCategoryOverride = sanitizeCategory(params.get('cat'));
-    if (params.has('country')) selectedCountryOverride = sanitizeCountry(params.get('country'));
-    if (params.has('sort')) sortOrderOverride = sanitizeSort(params.get('sort'));
+    selectedCategoryOverride = sanitizeCategory(params.get('cat'));
+    selectedCountryOverride = sanitizeCountry(params.get('country'));
+    sortOrderOverride = sanitizeSort(params.get('sort'));
   });
 </script>
 

@@ -480,7 +480,8 @@ export async function handleRequest(
     const csp = cspBasligi(nonce, includeTurnstile);
     const cacheKey = buildEdgeCacheKey(url, locale, env.CF_VERSION_METADATA?.id);
 
-    const canUseEdgeCache = isReadMethod && isCacheableHtmlRoute(pLower);
+    const hasNonLangParams = [...url.searchParams.keys()].some((key) => key !== 'lang');
+    const canUseEdgeCache = isReadMethod && isCacheableHtmlRoute(pLower) && !hasNonLangParams;
     const edgeCache = canUseEdgeCache ? getEdgeCache() : undefined;
     const edgeCacheReq = edgeCache
       ? new Request(
@@ -551,14 +552,18 @@ export async function handleRequest(
       !upstreamCc.includes('private');
 
     if (shouldStoreInEdgeCache && edgeCache && edgeCacheReq) {
-      if (!headers.has('Cache-Control')) {
-        headers.set('Cache-Control', `public, max-age=${HTML_CACHE_TTL}`);
-      }
+      const effectiveCacheControl =
+        headers.get('Cache-Control')?.trim() || `public, max-age=${HTML_CACHE_TTL}`;
+      headers.set('Cache-Control', effectiveCacheControl);
       const cacheHeaders = new Headers({
         'Content-Type': headers.get('Content-Type') || 'text/html; charset=utf-8',
-        'Cache-Control': `public, max-age=${HTML_CACHE_TTL}`,
+        'Cache-Control': effectiveCacheControl,
         'Content-Language': locale,
       });
+      const xRobotsTag = headers.get('X-Robots-Tag');
+      if (xRobotsTag) {
+        cacheHeaders.set('X-Robots-Tag', xRobotsTag);
+      }
       if (ctx && upstream.body) {
         const [cacheStream, clientStream] = upstream.body.tee();
         ctx.waitUntil(

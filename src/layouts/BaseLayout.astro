@@ -153,7 +153,7 @@ const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
     <Header locale={locale} currentPath={currentPath} />
 
     <main id="main-content" tabindex="-1" class="flex-grow w-full mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
-      <div class={`icerik-sutunu ${maxWidthClass}`}>
+      <div class:list={['icerik-sutunu mx-auto w-full', maxWidthClass]}>
         <slot />
       </div>
     </main>

@@ -400,12 +400,14 @@
       if (res.status === 429) {
         feedbackKind = 'error';
         feedbackMessage = dict.suggestModal.rateLimited;
+        resetTurnstile();
         return;
       }
 
       if (res.status === 400 && (data.error === 'invalid_url' || data.error === 'ssrf_blocked')) {
         feedbackKind = 'error';
         feedbackMessage = dict.suggestModal.invalidUrl;
+        resetTurnstile();
         return;
       }
 
