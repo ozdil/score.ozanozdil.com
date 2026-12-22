@@ -13,7 +13,7 @@ import {
   STANDARD_CHROME_UA_DESKTOP,
   STANDARD_CHROME_UA_MOBILE,
 } from './blocklists.ts';
-import { detectWafChallenge } from './detectors.ts';
+import { detectWafChallenge, matchHostClassification } from './detectors.ts';
 import type { OgCardInput } from './og-card.ts';
 import { isBlockedByRobotsTxt } from './robots.ts';
 import { SsrfBlockedError, assertSafePublicUrl, safeFetchWithRedirects } from './ssrf.ts';
@@ -92,6 +92,7 @@ export interface ScannerEngine {
 }
 
 const MAX_SNIPPET_BYTES = 16 * 1024;
+const MAX_ROBOTS_BYTES = 64 * 1024;
 const ROBOTS_TIMEOUT_MS = 5_000;
 const FRAME_ANCESTORS_RE = /(?:^|;)\s*frame-ancestors\b/i;
 const NOSNIFF_RE = /\bnosniff\b/i;
@@ -137,7 +138,7 @@ export function extractColoFromCfRay(cfRay: string | null): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
-async function readSnippet(response: Response): Promise<string> {
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
   if (!response.body) {
     return '';
   }
@@ -146,21 +147,21 @@ async function readSnippet(response: Response): Promise<string> {
   let total = 0;
   let text = '';
   try {
-    while (total < MAX_SNIPPET_BYTES) {
+    while (total < maxBytes) {
       const { value, done } = await reader.read();
       if (done || !value) {
         break;
       }
       const slice =
-        total + value.byteLength > MAX_SNIPPET_BYTES
-          ? value.subarray(0, MAX_SNIPPET_BYTES - total)
+        total + value.byteLength > maxBytes
+          ? value.subarray(0, maxBytes - total)
           : value;
       text += decoder.decode(slice, { stream: true });
       total += slice.byteLength;
     }
     text += decoder.decode();
   } catch {
-    // Ignore stream truncation errors after reading partial snippet.
+    // Ignore stream truncation errors after reading partial text.
   } finally {
     try {
       await reader.cancel();
@@ -198,9 +199,12 @@ async function checkRobotsOptOut(
       await cancelBody(res.response);
       return false;
     }
-    const text = await res.response.text();
+    const text = await readBoundedText(res.response, MAX_ROBOTS_BYTES);
     return isBlockedByRobotsTxt(text, `${targetUrl.pathname}${targetUrl.search}`, 'OzanScoreBot');
-  } catch {
+  } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      throw err;
+    }
     return false;
   }
 }
@@ -237,7 +241,10 @@ async function checkHttpToHttpsRedirect(
       return getRes.upgradedToHttps;
     }
     return headRes.upgradedToHttps;
-  } catch {
+  } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      throw err;
+    }
     return false;
   }
 }
@@ -299,7 +306,7 @@ export async function probeHttp(
 
     let snippet = '';
     if (shouldReadSnippet) {
-      snippet = await readSnippet(mainResult.response);
+      snippet = await readBoundedText(mainResult.response, MAX_SNIPPET_BYTES);
     } else {
       await cancelBody(mainResult.response);
     }
@@ -352,4 +359,337 @@ export async function probeHttp(
       errorReason: formatErrorReason(err),
     };
   }
+}
+
+export interface BrowserLifecycleLike {
+  isConnected(): boolean;
+  close(): Promise<void>;
+}
+
+export interface RouteResponseLike {
+  status(): number;
+  headers(): Record<string, string>;
+  dispose?: () => Promise<void>;
+}
+
+export interface RouteRequestLike {
+  url(): string;
+  resourceType(): string;
+  isNavigationRequest(): boolean;
+  redirectedFrom(): RouteRequestLike | null;
+}
+
+export interface RouteLike<TResponse extends RouteResponseLike = RouteResponseLike> {
+  request(): RouteRequestLike;
+  continue(): Promise<void>;
+  abort(errorCode?: string): Promise<void>;
+  fetch(options?: { maxRedirects?: number }): Promise<TResponse>;
+  fulfill(options: { response: TResponse }): Promise<void>;
+}
+
+export interface RouteGuardState {
+  maxRedirects: number;
+  hopCounts: Map<string, number>;
+  mainFrameSsrfError: SsrfBlockedError | null;
+  isMainFrameRequest?: (request: RouteRequestLike) => boolean;
+}
+
+export interface ObservedRequest {
+  url: string;
+  resourceType: string;
+  isNavigationMainFrame: boolean;
+}
+
+export interface ClassifiedNetworkMetrics {
+  requestCount: number;
+  networkAdScriptCount: number;
+  networkMixedContentCount: number;
+  trackerDomains: string[];
+}
+
+export const MAX_REDIRECT_HOPS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+export function isAllowedInlineScheme(url: string): boolean {
+  return url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:');
+}
+
+function extractHost(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/\.+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function isSameOrSubdomain(host: string, root: string): boolean {
+  return Boolean(host && root && (host === root || host.endsWith(`.${root}`)));
+}
+
+function getHeaderCaseInsensitive(
+  headers: Record<string, string>,
+  targetName: string,
+): string | null {
+  const lowerTarget = targetName.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lowerTarget) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function countRedirectChainHops(request: RouteRequestLike): number {
+  let hops = 0;
+  let current = request.redirectedFrom();
+  const seen = new Set<RouteRequestLike>();
+  while (current && !seen.has(current) && hops <= MAX_REDIRECT_HOPS + 2) {
+    seen.add(current);
+    hops += 1;
+    current = current.redirectedFrom();
+  }
+  return hops;
+}
+
+async function safeAbort<TResponse extends RouteResponseLike>(
+  route: RouteLike<TResponse>,
+  errorCode: string,
+): Promise<void> {
+  try {
+    await route.abort(errorCode);
+  } catch {
+    // Ignore errors when the context/page closes while a route is in flight.
+  }
+}
+
+async function safeContinue<TResponse extends RouteResponseLike>(
+  route: RouteLike<TResponse>,
+): Promise<void> {
+  try {
+    await route.continue();
+  } catch {
+    // Ignore errors when the context/page closes while a route is in flight.
+  }
+}
+
+async function safeFulfill<TResponse extends RouteResponseLike>(
+  route: RouteLike<TResponse>,
+  response: TResponse,
+): Promise<void> {
+  try {
+    await route.fulfill({ response });
+  } catch {
+    // Ignore errors when the context/page closes while a route is in flight.
+  }
+}
+
+async function safeDispose(response: RouteResponseLike | null): Promise<void> {
+  if (!response?.dispose) {
+    return;
+  }
+  try {
+    await response.dispose();
+  } catch {
+    // Ignore disposal errors.
+  }
+}
+
+/**
+ * Intercepts a Browser Run request with manual redirect validation (`maxRedirects: 0`),
+ * enforcing `assertSafePublicUrl` on both the initial target and every 3xx `Location`
+ * hop up to `state.maxRedirects`. Fulfilling validated responses via
+ * `route.fulfill({ response })` preserves `Set-Cookie` and `Content-Type`, handles
+ * `http: -> https:` upgrades natively, and keeps `page.url()` accurate.
+ */
+export async function handleGuardedRoute<
+  TResponse extends RouteResponseLike = RouteResponseLike,
+>(route: RouteLike<TResponse>, state: RouteGuardState): Promise<void> {
+  const req = route.request();
+  const reqUrl = req.url();
+  if (isAllowedInlineScheme(reqUrl)) {
+    await safeContinue(route);
+    return;
+  }
+
+  const isMainFrame = state.isMainFrameRequest
+    ? state.isMainFrameRequest(req)
+    : req.isNavigationRequest() && req.resourceType() === 'document';
+
+  const blockWithSsrf = async (err: SsrfBlockedError): Promise<void> => {
+    if (isMainFrame && !state.mainFrameSsrfError) {
+      state.mainFrameSsrfError = err;
+    }
+    await safeAbort(route, 'blockedbyclient');
+  };
+
+  try {
+    assertSafePublicUrl(reqUrl);
+  } catch (err) {
+    const ssrfErr =
+      err instanceof SsrfBlockedError ? err : new SsrfBlockedError(String(err));
+    await blockWithSsrf(ssrfErr);
+    return;
+  }
+
+  let response: TResponse | null = null;
+  try {
+    response = await route.fetch({ maxRedirects: 0 });
+  } catch {
+    await safeAbort(route, 'failed');
+    return;
+  }
+
+  try {
+    const status = response.status();
+    if (REDIRECT_STATUSES.has(status)) {
+      const location = getHeaderCaseInsensitive(response.headers(), 'location');
+      if (location) {
+        const resourceType = req.resourceType();
+        const hopKey = `${resourceType}:${reqUrl}`;
+        const chainHops = countRedirectChainHops(req);
+        const mappedHops = state.hopCounts.get(hopKey) ?? 0;
+        const hops = Math.max(chainHops, mappedHops);
+
+        if (hops >= state.maxRedirects) {
+          await blockWithSsrf(
+            new SsrfBlockedError(`Too many redirects (max ${state.maxRedirects})`),
+          );
+          return;
+        }
+
+        let nextUrl: string;
+        try {
+          nextUrl = new URL(location, reqUrl).toString();
+        } catch {
+          await blockWithSsrf(new SsrfBlockedError('Invalid redirect Location header'));
+          return;
+        }
+
+        try {
+          assertSafePublicUrl(nextUrl);
+        } catch (err) {
+          const ssrfErr =
+            err instanceof SsrfBlockedError ? err : new SsrfBlockedError(String(err));
+          await blockWithSsrf(ssrfErr);
+          return;
+        }
+
+        state.hopCounts.set(`${resourceType}:${nextUrl}`, hops + 1);
+      }
+    }
+
+    await safeFulfill(route, response);
+  } finally {
+    await safeDispose(response);
+  }
+}
+
+/**
+ * Classifies raw observed page requests against the resolved `finalUrl` so
+ * pre-redirect `http://` hops and host changes never pollute mixed-content or
+ * third-party tracker metrics.
+ */
+export function classifyObservedRequests(
+  requests: readonly ObservedRequest[],
+  finalUrl: string,
+): ClassifiedNetworkMetrics {
+  const finalIsHttps = finalUrl.startsWith('https://');
+  const finalHost = extractHost(finalUrl);
+  let requestCount = 0;
+  let networkAdScriptCount = 0;
+  let networkMixedContentCount = 0;
+  const trackerDomains = new Set<string>();
+
+  for (const req of requests) {
+    if (isAllowedInlineScheme(req.url)) {
+      continue;
+    }
+    requestCount += 1;
+    const isTopLevelDocNav = req.resourceType === 'document' && req.isNavigationMainFrame;
+    if (finalIsHttps && req.url.startsWith('http://') && !isTopLevelDocNav) {
+      networkMixedContentCount += 1;
+    }
+    const reqHost = extractHost(req.url);
+    if (!reqHost) {
+      continue;
+    }
+    const match = matchHostClassification(reqHost);
+    if (!match) {
+      continue;
+    }
+    if (match.kind === 'ad') {
+      networkAdScriptCount += 1;
+    } else if (!isSameOrSubdomain(reqHost, finalHost)) {
+      trackerDomains.add(match.matchedDomain);
+    }
+  }
+
+  return {
+    requestCount,
+    networkAdScriptCount,
+    networkMixedContentCount,
+    trackerDomains: Array.from(trackerDomains),
+  };
+}
+
+/**
+ * Single-flight browser session manager preventing concurrent `scanPage` calls
+ * from launching duplicate billed Browser Run sessions.
+ */
+export function createSingleFlightBrowserGetter<T extends BrowserLifecycleLike>(
+  launchFn: () => Promise<T>,
+): {
+  get(): Promise<T>;
+  close(): Promise<void>;
+} {
+  let active: T | null = null;
+  let inFlight: Promise<T> | null = null;
+  let generation = 0;
+
+  return {
+    async get(): Promise<T> {
+      if (active && active.isConnected()) {
+        return active;
+      }
+      if (inFlight) {
+        return inFlight;
+      }
+      const myGen = generation;
+      const pending = launchFn()
+        .then((browser) => {
+          if (generation !== myGen) {
+            void browser.close().catch(() => undefined);
+            throw new Error('Browser session closed while launching');
+          }
+          active = browser;
+          return browser;
+        })
+        .finally(() => {
+          if (inFlight === pending) {
+            inFlight = null;
+          }
+        });
+      inFlight = pending;
+      return pending;
+    },
+
+    async close(): Promise<void> {
+      generation += 1;
+      const pending = inFlight;
+      const current = active;
+      inFlight = null;
+      active = null;
+      if (current) {
+        await current.close().catch(() => undefined);
+      }
+      if (pending) {
+        try {
+          const resolved = await pending;
+          await resolved.close().catch(() => undefined);
+        } catch {
+          // Ignore launch failure or close-race errors.
+        }
+      }
+    },
+  };
 }

@@ -409,6 +409,12 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
   }
   var skipTags = { HTML: 1, HEAD: 1, SCRIPT: 1, STYLE: 1, META: 1, LINK: 1, NOSCRIPT: 1, OPTION: 1 };
   var cookieAckRe = /^(?:tamam|anlad[ıi]m|kapat|ok|okay|close|dismiss)$/i;
+  var containsAny = function (el, list) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] !== el && el.contains(list[i])) return true;
+    }
+    return false;
+  };
 
   for (var ei = 0; ei < scanIndices.length; ei++) {
     var el = allEls[scanIndices[ei]];
@@ -420,11 +426,13 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
     if (!rect || rect.width < 20 || rect.height < 20) continue;
 
     if (cmpRoots.indexOf(el) === -1 && !isInsideAny(el, cmpRoots)) {
-      var role = (el.getAttribute('role') || '').toLowerCase();
       var aria = el.getAttribute('aria-label') || '';
       var elText = normSpace((el.innerText || '').slice(0, 800));
-      var looksLikeCookie = (role === 'dialog' || rect.height <= vpH * 0.65) &&
-        elText.length > 0 && elText.length <= 2500 &&
+      var looksLikeCookie =
+        el !== document.body &&
+        el !== document.documentElement &&
+        elText.length > 0 &&
+        elText.length <= 2500 &&
         hasCookieText(aria + ' ' + elText) &&
         !hasAdAttr(el);
       if (looksLikeCookie) {
@@ -432,7 +440,11 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
         var hasConsentBtn = false;
         for (var ci = 0; ci < controls.length; ci++) {
           var bt = normSpace(controls[ci].innerText || controls[ci].value || controls[ci].getAttribute('aria-label') || '');
-          if (classifyButton(bt) || cookieAckRe.test(bt.toLocaleLowerCase('tr-TR'))) {
+          if (
+            classifyButton(bt) ||
+            cookieAckRe.test(bt.toLocaleLowerCase('tr-TR')) ||
+            cookieAckRe.test(bt.toLowerCase())
+          ) {
             hasConsentBtn = true;
             break;
           }
@@ -518,7 +530,9 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
   for (var fi = 0; fi < scanIndices.length; fi++) {
     var fel = allEls[scanIndices[fi]];
     if (skipTags[fel.tagName]) continue;
+    var adFlag = hasAdAttr(fel);
     if (isInsideAny(fel, outerCmpRoots)) continue;
+    if (!adFlag && containsAny(fel, outerCmpRoots)) continue;
     var fStyle = getComputedStyle(fel);
     if (fStyle.position !== 'fixed' && fStyle.position !== 'sticky') continue;
     if (!isVisibleEl(fel, fStyle)) continue;
@@ -527,8 +541,16 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
 
     var zIdx = parseInt(fStyle.zIndex || '0', 10);
     if (isNaN(zIdx)) zIdx = 0;
-    var adFlag = hasAdAttr(fel);
-    var tagNav = fel.tagName === 'HEADER' || fel.tagName === 'NAV' || (fel.getAttribute('role') || '').toLowerCase() === 'navigation';
+    var fRole = (fel.getAttribute('role') || '').toLowerCase();
+    var isAsideNav =
+      !adFlag &&
+      (fel.tagName === 'ASIDE' || fRole === 'complementary') &&
+      Boolean(fel.querySelector('nav, [role="navigation"]'));
+    var tagNav =
+      fel.tagName === 'HEADER' ||
+      fel.tagName === 'NAV' ||
+      fRole === 'navigation' ||
+      isAsideNav;
     var compactTopNav = !adFlag && fRect.y <= 8 && fRect.height < maxTopHeaderHeight && fRect.width >= vpW * 0.5;
     var isNav = Boolean(tagNav || compactTopNav);
 
@@ -567,7 +589,7 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
       continue;
     }
 
-    if (areaRatio >= 0.35 && (zIdx >= 40 || hasBgOverlay || (fel.getAttribute('role') || '').toLowerCase() === 'dialog')) {
+    if (areaRatio >= 0.35 && (zIdx >= 40 || hasBgOverlay || fRole === 'dialog')) {
       interstitialRects.push(fRect);
       paywallOverlayRects.push(fRect);
     } else if (adFlag) {
@@ -584,7 +606,7 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
   var hasPaywallMarkers = false;
   for (var pi = 0; pi < paywallEls.length; pi++) {
     var pEl = paywallEls[pi];
-    if (isInsideAny(pEl, outerCmpRoots)) continue;
+    if (isInsideAny(pEl, outerCmpRoots) || (!hasAdAttr(pEl) && containsAny(pEl, outerCmpRoots))) continue;
     var pStyle = getComputedStyle(pEl);
     if (isVisibleEl(pEl, pStyle)) {
       var pRect = toRect(pEl.getBoundingClientRect());

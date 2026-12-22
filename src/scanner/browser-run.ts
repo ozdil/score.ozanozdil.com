@@ -2,28 +2,45 @@
  * Cloudflare Browser Run implementation of `ScannerEngine` backed by
  * `@cloudflare/playwright` (v1.5.x).
  *
- * Uses one lazily-acquired Browser Run session per engine instance (reusing it
- * across Desktop, Mobile, and OG card PNG renders) while isolating every
- * viewport in a fresh `BrowserContext`. Call `engine.close?.()` in a `finally`
- * block after a scan group finishes to release Browser Run billing immediately.
+ * Uses one lazily-acquired single-flight Browser Run session per engine instance
+ * (reusing it across Desktop, Mobile, and OG card PNG renders) while isolating
+ * every viewport in a fresh `BrowserContext`. Call `engine.close?.()` in a
+ * `finally` block after a scan group finishes to release Browser Run billing immediately.
  */
 
-import { launch, type Browser, type BrowserContext, type Page } from '@cloudflare/playwright';
+import {
+  launch,
+  type APIResponse,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from '@cloudflare/playwright';
 
 import type { RawPageMetrics, ViewportKind } from '../scoring/types.ts';
 import {
   classifyCookieBanner,
   detectPaywallOrLoginWall,
   detectWafChallenge,
-  matchHostClassification,
 } from './detectors.ts';
 import {
+  classifyObservedRequests,
+  createSingleFlightBrowserGetter,
   extractColoFromCfRay,
+  handleGuardedRoute,
+  isAllowedInlineScheme,
+  MAX_REDIRECT_HOPS,
   parseSecurityHeaders,
   probeHttp,
   VIEWPORT_CONFIGS,
+  type BrowserLifecycleLike,
+  type ClassifiedNetworkMetrics,
   type HttpSecurityProbe,
+  type ObservedRequest,
   type RawPageProbe,
+  type RouteGuardState,
+  type RouteLike,
+  type RouteRequestLike,
+  type RouteResponseLike,
   type ScannerEngine,
 } from './engine.ts';
 import {
@@ -38,6 +55,19 @@ import {
   type DomProbeResult,
 } from './probe-script.ts';
 import { SsrfBlockedError, assertSafePublicUrl } from './ssrf.ts';
+
+export {
+  classifyObservedRequests,
+  createSingleFlightBrowserGetter,
+  handleGuardedRoute,
+  type BrowserLifecycleLike,
+  type ClassifiedNetworkMetrics,
+  type ObservedRequest,
+  type RouteGuardState,
+  type RouteLike,
+  type RouteRequestLike,
+  type RouteResponseLike,
+};
 
 /**
  * Minimal structural subset of Cloudflare's Browser Run `Fetcher` binding so
@@ -59,10 +89,6 @@ function extractHost(url: string): string {
   } catch {
     return '';
   }
-}
-
-function isSameOrSubdomain(host: string, root: string): boolean {
-  return Boolean(host && root && (host === root || host.endsWith(`.${root}`)));
 }
 
 function isTimeoutError(err: unknown): boolean {
@@ -154,16 +180,10 @@ export function createBrowserRunEngine(
   browserBinding: BrowserBindingLike,
   coloHint?: string,
 ): ScannerEngine {
-  let activeBrowser: Browser | null = null;
+  const browserManager = createSingleFlightBrowserGetter<Browser>(() =>
+    launch(browserBinding, { keep_alive: BROWSER_KEEP_ALIVE_MS }),
+  );
   const httpCache = new Map<string, HttpSecurityProbe>();
-
-  const getBrowser = async (): Promise<Browser> => {
-    if (activeBrowser && activeBrowser.isConnected()) {
-      return activeBrowser;
-    }
-    activeBrowser = await launch(browserBinding, { keep_alive: BROWSER_KEEP_ALIVE_MS });
-    return activeBrowser;
-  };
 
   const cachedProbeHttp = async (url: string): Promise<HttpSecurityProbe> => {
     const validated = assertSafePublicUrl(url).toString();
@@ -197,9 +217,14 @@ export function createBrowserRunEngine(
 
       const vpConfig = VIEWPORT_CONFIGS[viewport];
       let context: BrowserContext | null = null;
+      const routeState: RouteGuardState = {
+        maxRedirects: MAX_REDIRECT_HOPS,
+        hopCounts: new Map<string, number>(),
+        mainFrameSsrfError: null,
+      };
 
       try {
-        const browser = await getBrowser();
+        const browser = await browserManager.get();
         context = await browser.newContext({
           viewport: { width: vpConfig.width, height: vpConfig.height },
           deviceScaleFactor: 1,
@@ -208,71 +233,43 @@ export function createBrowserRunEngine(
           userAgent: vpConfig.userAgent,
         });
 
-        // Guard every outbound Browser Run request against SSRF and disallowed schemes.
-        await context.route('**/*', (route) => {
-          const reqUrl = route.request().url();
-          if (
-            reqUrl.startsWith('data:') ||
-            reqUrl.startsWith('blob:') ||
-            reqUrl.startsWith('about:')
-          ) {
-            return route.continue();
-          }
-          try {
-            assertSafePublicUrl(reqUrl);
-            return route.continue();
-          } catch {
-            return route.abort('blockedbyclient');
-          }
-        });
-
         const page = await context.newPage();
         page.setDefaultTimeout(NAV_TIMEOUT_MS);
+        const mainFrame = page.mainFrame();
+
+        routeState.isMainFrameRequest = (req) => {
+          const pwReq = req as { frame?: () => unknown };
+          return (
+            req.isNavigationRequest() &&
+            req.resourceType() === 'document' &&
+            (typeof pwReq.frame !== 'function' || pwReq.frame() === mainFrame)
+          );
+        };
+
+        // Guard every outbound request and every 3xx redirect hop against SSRF.
+        await context.route('**/*', (route) => handleGuardedRoute<APIResponse>(route, routeState));
 
         const targetHost = extractHost(targetUrl);
-        let requestCount = 0;
         let transferBytes = 0;
-        let networkAdScriptCount = 0;
-        let networkMixedContentCount = 0;
-        const trackerDomains = new Set<string>();
-        let pageIsHttps = targetUrl.startsWith('https://');
+        const observedRequests: ObservedRequest[] = [];
         const sizePromises: Promise<void>[] = [];
 
         page.on('request', (req) => {
           const reqUrl = req.url();
-          if (
-            reqUrl.startsWith('data:') ||
-            reqUrl.startsWith('blob:') ||
-            reqUrl.startsWith('about:')
-          ) {
+          if (isAllowedInlineScheme(reqUrl)) {
             return;
           }
-          requestCount += 1;
-          if (pageIsHttps && reqUrl.startsWith('http://')) {
-            networkMixedContentCount += 1;
-          }
-          const reqHost = extractHost(reqUrl);
-          if (!reqHost) {
-            return;
-          }
-          const match = matchHostClassification(reqHost);
-          if (!match) {
-            return;
-          }
-          if (match.kind === 'ad') {
-            networkAdScriptCount += 1;
-          } else if (!isSameOrSubdomain(reqHost, targetHost)) {
-            trackerDomains.add(match.matchedDomain);
-          }
+          observedRequests.push({
+            url: reqUrl,
+            resourceType: req.resourceType(),
+            isNavigationMainFrame:
+              req.isNavigationRequest() && req.frame() === mainFrame,
+          });
         });
 
         page.on('response', (res) => {
           const resUrl = res.url();
-          if (
-            resUrl.startsWith('data:') ||
-            resUrl.startsWith('blob:') ||
-            resUrl.startsWith('about:')
-          ) {
+          if (isAllowedInlineScheme(resUrl)) {
             return;
           }
           const req = res.request();
@@ -298,6 +295,10 @@ export function createBrowserRunEngine(
           timeout: NAV_TIMEOUT_MS,
         });
 
+        if (routeState.mainFrameSsrfError) {
+          throw routeState.mainFrameSsrfError;
+        }
+
         await Promise.race([
           page.waitForLoadState('load').catch(() => undefined),
           new Promise<void>((resolve) => setTimeout(resolve, LOAD_WAIT_MS)),
@@ -308,9 +309,14 @@ export function createBrowserRunEngine(
           new Promise<void>((resolve) => setTimeout(resolve, 1_500)),
         ]);
 
+        if (routeState.mainFrameSsrfError) {
+          throw routeState.mainFrameSsrfError;
+        }
+
         const finalUrl = page.url();
         assertSafePublicUrl(finalUrl);
-        pageIsHttps = finalUrl.startsWith('https://');
+        const pageIsHttps = finalUrl.startsWith('https://');
+        const networkMetrics = classifyObservedRequests(observedRequests, finalUrl);
 
         const httpStatus = mainResponse ? mainResponse.status() : httpProbe.httpStatus;
         const responseHeaders = mainResponse
@@ -401,7 +407,7 @@ export function createBrowserRunEngine(
           hasInterstitial: dom.interstitialRects.length > 0,
           hasSideGutters: sideGutters.length > 0,
           adIframeCount: dom.adIframeCount,
-          adScriptCount: Math.max(networkAdScriptCount, dom.inlineAdScriptCount),
+          adScriptCount: Math.max(networkMetrics.networkAdScriptCount, dom.inlineAdScriptCount),
           cookieBanner: dom.cookieBanner.present
             ? {
                 present: true,
@@ -420,15 +426,18 @@ export function createBrowserRunEngine(
           isHttps: pageIsHttps,
           redirectsHttpToHttps:
             httpProbe.redirectsHttpToHttps || (targetUrl.startsWith('http://') && pageIsHttps),
-          mixedContentCount: Math.max(networkMixedContentCount, dom.domMixedContentCount),
+          mixedContentCount: Math.max(
+            networkMetrics.networkMixedContentCount,
+            dom.domMixedContentCount,
+          ),
           headers,
-          trackerDomainCount: trackerDomains.size,
+          trackerDomainCount: networkMetrics.trackerDomains.length,
           preConsentCookieCount: cookies.length,
           lcpMs: dom.lcpMs,
           cls: dom.cls,
           ttfbMs: dom.ttfbMs,
           transferBytes,
-          requestCount,
+          requestCount: networkMetrics.requestCount,
           domNodeCount: dom.domNodeCount,
           hasHorizontalOverflow: dom.hasHorizontalOverflow,
           hasViewportMeta: dom.hasViewportMeta,
@@ -471,6 +480,9 @@ export function createBrowserRunEngine(
           durationMs: Date.now() - startedAt,
         };
       } catch (err) {
+        if (routeState.mainFrameSsrfError) {
+          throw routeState.mainFrameSsrfError;
+        }
         if (err instanceof SsrfBlockedError) {
           throw err;
         }
@@ -491,7 +503,7 @@ export function createBrowserRunEngine(
     },
 
     async renderOgPng(input: OgCardInput): Promise<Uint8Array> {
-      const browser = await getBrowser();
+      const browser = await browserManager.get();
       let context: BrowserContext | null = null;
       try {
         context = await browser.newContext({
@@ -519,11 +531,7 @@ export function createBrowserRunEngine(
     },
 
     async close(): Promise<void> {
-      if (activeBrowser) {
-        const toClose = activeBrowser;
-        activeBrowser = null;
-        await toClose.close().catch(() => undefined);
-      }
+      await browserManager.close();
     },
   };
 }

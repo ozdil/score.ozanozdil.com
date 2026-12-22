@@ -21,7 +21,10 @@ import {
 } from '../src/scanner/probe-script.ts';
 import { escapeHtml, renderOgCardHtml } from '../src/scanner/og-card.ts';
 import {
+  classifyObservedRequests,
+  createSingleFlightBrowserGetter,
   extractColoFromCfRay,
+  handleGuardedRoute,
   parseSecurityHeaders,
   probeHttp,
 } from '../src/scanner/engine.ts';
@@ -554,4 +557,428 @@ test('probeHttp checks HTTPS redirect, headers, robots.txt opt-out, and SSRF gua
   assert.equal(wafProbe.httpStatus, 403);
   assert.equal(wafProbe.cfRayColo, 'IST');
   assert.ok(typeof wafProbe.wafReason === 'string' && wafProbe.wafReason.length > 0);
+});
+
+test('probeHttp rethrows SsrfBlockedError from robots.txt and HTTP upgrade redirects and caps robots read', async () => {
+  const robotsSsrfFetch = async (input) => {
+    const url = String(input);
+    if (url === 'https://evil-robots.example/robots.txt') {
+      return new Response('', {
+        status: 302,
+        headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
+      });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  await assert.rejects(() => probeHttp('https://evil-robots.example/', robotsSsrfFetch), SsrfBlockedError);
+
+  const upgradeSsrfFetch = async (input) => {
+    const url = String(input);
+    if (url === 'https://evil-upgrade.example/robots.txt') {
+      return new Response('', { status: 404 });
+    }
+    if (url === 'https://evil-upgrade.example/') {
+      return new Response('<html><title>OK</title></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url === 'http://evil-upgrade.example/') {
+      return new Response('', {
+        status: 301,
+        headers: { Location: 'http://127.0.0.1/secret' },
+      });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  await assert.rejects(
+    () => probeHttp('https://evil-upgrade.example/', upgradeSsrfFetch),
+    SsrfBlockedError,
+  );
+
+  // Oversized robots.txt (> 64 KB) is bounded; Disallow past 64 KB does not break parsing or read unbounded bytes.
+  let cancelled = false;
+  const largeRobotsFetch = async (input) => {
+    const url = String(input);
+    if (url === 'https://big-robots.example/robots.txt') {
+      const encoder = new TextEncoder();
+      const chunk = encoder.encode(`# ${'a'.repeat(8190)}\n`);
+      let sent = 0;
+      const stream = new ReadableStream({
+        pull(controller) {
+          if (sent >= 20) {
+            controller.close();
+            return;
+          }
+          sent += 1;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, { status: 200 });
+    }
+    if (url === 'http://big-robots.example/') {
+      return new Response('', { status: 301, headers: { Location: 'https://big-robots.example/' } });
+    }
+    return new Response('<html><title>OK</title></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+    });
+  };
+  const bigProbe = await probeHttp('https://big-robots.example/', largeRobotsFetch);
+  assert.equal(bigProbe.robotsBlocked, false);
+  assert.equal(cancelled, true);
+});
+
+test('probe-script excludes CMP backdrop, isolates tall DISMISS cookie wall, and treats sticky aside nav as nav', async () => {
+  function makeEl(tag, opts = {}) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: opts.id ?? '',
+      className: opts.className ?? '',
+      innerText: opts.innerText ?? '',
+      textContent: opts.textContent ?? '',
+      value: opts.value ?? '',
+      attrs: opts.attrs ?? {},
+      style: {
+        position: 'static',
+        display: 'block',
+        visibility: 'visible',
+        opacity: '1',
+        zIndex: '0',
+        backgroundColor: 'rgba(0, 0, 0, 0)',
+        color: 'rgb(20, 20, 20)',
+        fontSize: '16px',
+        overflow: 'visible',
+        overflowY: 'visible',
+        ...(opts.style ?? {}),
+      },
+      rect: opts.rect ?? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+      children: [],
+      parentElement: null,
+      shadowRoot: null,
+      getAttribute(name) {
+        return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+      },
+      hasAttribute(name) {
+        return Object.prototype.hasOwnProperty.call(this.attrs, name);
+      },
+      getBoundingClientRect() {
+        return this.rect;
+      },
+      contains(other) {
+        if (other === this) return true;
+        return this.children.some((child) => child.contains(other));
+      },
+      closest() {
+        return null;
+      },
+      append(child) {
+        child.parentElement = this;
+        this.children.push(child);
+        return child;
+      },
+      querySelector(sel) {
+        return this.querySelectorAll(sel)[0] ?? null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const matchOne = (node, s) => {
+          const part = s.trim();
+          if (part === '#onetrust-banner-sdk') return node.id === 'onetrust-banner-sdk';
+          if (part === 'nav') return node.tagName === 'NAV';
+          if (part === '[role="navigation"]') return node.getAttribute('role') === 'navigation';
+          if (part === 'button') return node.tagName === 'BUTTON';
+          if (part === 'a') return node.tagName === 'A';
+          if (part === '[role="button"]') return node.getAttribute('role') === 'button';
+          if (part === 'input[type="button"]') return node.tagName === 'INPUT' && node.getAttribute('type') === 'button';
+          if (part === 'input[type="submit"]') return node.tagName === 'INPUT' && node.getAttribute('type') === 'submit';
+          return false;
+        };
+        const selectors = sel.split(',');
+        const visit = (node) => {
+          for (const child of node.children) {
+            if (selectors.some((s) => matchOne(child, s))) {
+              out.push(child);
+            }
+            visit(child);
+          }
+        };
+        visit(this);
+        return out;
+      },
+    };
+    return el;
+  }
+
+  const runProbe = async (elements, viewport = { width: 1440, height: 900 }) => {
+    const html = makeEl('html', { attrs: { lang: 'en' } });
+    const body = makeEl('body', { innerText: 'Documentation content '.repeat(50) });
+    html.append(body);
+    for (const el of elements) body.append(el);
+    const all = [];
+    const collect = (node) => {
+      all.push(node);
+      for (const c of node.children) collect(c);
+    };
+    collect(html);
+
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    const prevGetComputedStyle = globalThis.getComputedStyle;
+    const prevLocation = globalThis.location;
+
+    globalThis.window = { innerWidth: viewport.width, innerHeight: viewport.height };
+    globalThis.location = { href: 'https://docs.example/', protocol: 'https:' };
+    globalThis.getComputedStyle = (el) => el.style;
+    globalThis.document = {
+      title: 'Docs',
+      documentElement: html,
+      body,
+      getElementsByTagName: (tag) => (tag === '*' ? all : []),
+      querySelector: (sel) => html.querySelector(sel),
+      querySelectorAll: (sel) => html.querySelectorAll(sel),
+    };
+
+    try {
+      const script = buildProbeScript({
+        viewport: 'desktop',
+        viewportWidth: viewport.width,
+        viewportHeight: viewport.height,
+        pageHost: 'docs.example',
+      });
+      return await new Function(`return (${script});`)();
+    } finally {
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+      globalThis.getComputedStyle = prevGetComputedStyle;
+      globalThis.location = prevLocation;
+    }
+  };
+
+  // Case 1: Full-screen backdrop wrapping #onetrust-banner-sdk + sticky <aside><nav> sidebars + ad <aside><nav>
+  const backdrop = makeEl('div', {
+    className: 'cmp-backdrop',
+    style: { position: 'fixed', zIndex: '999', backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+    rect: { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 },
+  });
+  const onetrust = makeEl('div', {
+    id: 'onetrust-banner-sdk',
+    innerText: 'We use cookies',
+    style: { position: 'fixed', zIndex: '1000' },
+    rect: { left: 0, top: 800, right: 1440, bottom: 900, width: 1440, height: 100 },
+  });
+  onetrust.append(
+    makeEl('button', {
+      innerText: 'Reject all',
+      rect: { left: 100, top: 830, right: 200, bottom: 870, width: 100, height: 40 },
+    }),
+  );
+  backdrop.append(onetrust);
+
+  const leftAside = makeEl('aside', {
+    style: { position: 'sticky' },
+    rect: { left: 0, top: 80, right: 220, bottom: 820, width: 220, height: 740 },
+  });
+  leftAside.append(makeEl('nav'));
+  const rightAside = makeEl('aside', {
+    attrs: { role: 'complementary' },
+    style: { position: 'sticky' },
+    rect: { left: 1220, top: 80, right: 1440, bottom: 820, width: 220, height: 740 },
+  });
+  rightAside.append(makeEl('div', { attrs: { role: 'navigation' } }));
+
+  const adAside = makeEl('aside', {
+    className: 'reklam-sidebar',
+    style: { position: 'fixed' },
+    rect: { left: 1280, top: 100, right: 1440, bottom: 700, width: 160, height: 600 },
+  });
+  adAside.append(makeEl('nav'));
+
+  const res1 = await runProbe([backdrop, leftAside, rightAside, adAside]);
+  assert.equal(res1.cookieBanner.present, true);
+  assert.equal(res1.interstitialRects.length, 0);
+  const gutters = detectSideGutters(res1.fixedCandidates, 1440, 900);
+  assert.equal(gutters.length, 1);
+  assert.equal(gutters[0].hasAdMarker, true);
+  assert.equal(gutters[0].x, 1280);
+
+  // Case 2: Tall custom cookie wall (> 65% height) with uppercase 'DISMISS' button
+  const tallWall = makeEl('div', {
+    className: 'privacy-wall',
+    innerText: 'Your privacy choices: we use cookies for analytics and personalization.',
+    style: { position: 'fixed', zIndex: '900', backgroundColor: 'rgba(255, 255, 255, 0.98)' },
+    rect: { left: 100, top: 50, right: 1340, bottom: 850, width: 1240, height: 800 },
+  });
+  tallWall.append(
+    makeEl('button', {
+      innerText: 'DISMISS',
+      rect: { left: 600, top: 760, right: 740, bottom: 800, width: 140, height: 40 },
+    }),
+  );
+  const res2 = await runProbe([tallWall]);
+  assert.equal(res2.cookieBanner.present, true);
+  assert.equal(res2.interstitialRects.length, 0);
+  assert.equal(res2.cookieBanner.hasRejectButton, false);
+});
+
+test('handleGuardedRoute validates every redirect hop, caps hops, and flags main-frame SSRF', async () => {
+  const makeMockRoute = (url, opts = {}) => {
+    const events = [];
+    const req = {
+      url: () => url,
+      resourceType: () => opts.resourceType ?? 'document',
+      isNavigationRequest: () => opts.isNavigationRequest ?? true,
+      redirectedFrom: () => opts.redirectedFrom ?? null,
+    };
+    const route = {
+      request: () => req,
+      continue: async () => {
+        events.push('continue');
+      },
+      abort: async (code) => {
+        events.push(`abort:${code}`);
+      },
+      fetch: async (fetchOpts) => {
+        events.push(`fetch:maxRedirects=${fetchOpts?.maxRedirects}`);
+        if (opts.fetchError) throw opts.fetchError;
+        return {
+          status: () => opts.status ?? 200,
+          headers: () => opts.headers ?? { 'content-type': 'text/html' },
+          dispose: async () => {
+            events.push('dispose');
+          },
+        };
+      },
+      fulfill: async ({ response }) => {
+        events.push(`fulfill:${response.status()}`);
+      },
+    };
+    return { route, events };
+  };
+
+  // Inline data: URL continues without fetch
+  const inlineState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const dataMock = makeMockRoute('data:text/plain,hi');
+  await handleGuardedRoute(dataMock.route, inlineState);
+  assert.deepEqual(dataMock.events, ['continue']);
+
+  // file:// scheme aborted and flagged on main frame
+  const fileState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const fileMock = makeMockRoute('file:///etc/passwd');
+  await handleGuardedRoute(fileMock.route, fileState);
+  assert.deepEqual(fileMock.events, ['abort:blockedbyclient']);
+  assert.ok(fileState.mainFrameSsrfError instanceof SsrfBlockedError);
+
+  // Main-frame 302 to metadata IP aborted and disposed, mainFrameSsrfError recorded
+  const ssrfState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const ssrfMock = makeMockRoute('https://public.example/', {
+    status: 302,
+    headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
+  });
+  await handleGuardedRoute(ssrfMock.route, ssrfState);
+  assert.deepEqual(ssrfMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.ok(ssrfState.mainFrameSsrfError instanceof SsrfBlockedError);
+
+  // Subresource 302 to loopback aborted WITHOUT setting mainFrameSsrfError
+  const subState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const subMock = makeMockRoute('https://cdn.example/a.js', {
+    resourceType: 'script',
+    isNavigationRequest: false,
+    status: 302,
+    headers: { location: 'http://127.0.0.1/evil' },
+  });
+  await handleGuardedRoute(subMock.route, subState);
+  assert.deepEqual(subMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.equal(subState.mainFrameSsrfError, null);
+
+  // Valid http->https 301 fulfills response and increments hopCount
+  const okState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const okMock = makeMockRoute('http://example.com/', {
+    status: 301,
+    headers: { location: 'https://example.com/', 'set-cookie': 'a=1' },
+  });
+  await handleGuardedRoute(okMock.route, okState);
+  assert.deepEqual(okMock.events, ['fetch:maxRedirects=0', 'fulfill:301', 'dispose']);
+  assert.equal(okState.hopCounts.get('document:https://example.com/'), 1);
+  assert.equal(okState.mainFrameSsrfError, null);
+
+  // Redirect chain exceeding maxRedirects (5) aborts with SsrfBlockedError
+  okState.hopCounts.set('document:https://loop.example/', 5);
+  const loopMock = makeMockRoute('https://loop.example/', {
+    status: 302,
+    headers: { location: 'https://loop2.example/' },
+  });
+  await handleGuardedRoute(loopMock.route, okState);
+  assert.deepEqual(loopMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.ok(okState.mainFrameSsrfError instanceof SsrfBlockedError);
+});
+
+test('classifyObservedRequests evaluates mixed content and tracker exclusion against finalUrl', () => {
+  const result = classifyObservedRequests(
+    [
+      { url: 'data:image/png;base64,abc', resourceType: 'image', isNavigationMainFrame: false },
+      { url: 'http://old.example/', resourceType: 'document', isNavigationMainFrame: true },
+      { url: 'https://final.example/', resourceType: 'document', isNavigationMainFrame: true },
+      { url: 'http://cdn.final.example/legacy.jpg', resourceType: 'image', isNavigationMainFrame: false },
+      { url: 'https://a.hotjar.com/1.js', resourceType: 'script', isNavigationMainFrame: false },
+      { url: 'https://b.hotjar.com/2.js', resourceType: 'script', isNavigationMainFrame: false },
+      { url: 'https://ads.doubleclick.net/ad.js', resourceType: 'script', isNavigationMainFrame: false },
+    ],
+    'https://final.example/',
+  );
+
+  assert.equal(result.requestCount, 6);
+  assert.equal(result.networkMixedContentCount, 1); // ignores main-frame http://old.example/ hop
+  assert.equal(result.networkAdScriptCount, 1);
+  assert.deepEqual(result.trackerDomains, ['hotjar.com']); // deduplicates a/b subdomains
+});
+
+test('createSingleFlightBrowserGetter shares one launch across concurrent calls and closes late launches', async () => {
+  let launches = 0;
+  let closed = 0;
+  let resolveFirst;
+
+  const manager = createSingleFlightBrowserGetter(
+    () =>
+      new Promise((resolve, reject) => {
+        launches += 1;
+        if (launches === 1) {
+          resolveFirst = resolve;
+        } else if (launches === 2) {
+          reject(new Error('transient launch failure'));
+        } else {
+          resolve({
+            isConnected: () => true,
+            close: async () => {
+              closed += 1;
+            },
+          });
+        }
+      }),
+  );
+
+  const p1 = manager.get();
+  const p2 = manager.get();
+  assert.equal(launches, 1);
+  resolveFirst({
+    isConnected: () => true,
+    close: async () => {
+      closed += 1;
+    },
+  });
+  const [b1, b2] = await Promise.all([p1, p2]);
+  assert.equal(b1, b2);
+
+  await manager.close();
+  assert.equal(closed, 1);
+
+  await assert.rejects(() => manager.get(), /transient launch failure/);
+  const b3 = await manager.get();
+  assert.equal(b3.isConnected(), true);
+  assert.equal(launches, 3);
+  await manager.close();
+  assert.equal(closed, 2);
 });
