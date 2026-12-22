@@ -174,7 +174,6 @@
               aria-label={`${box.label} (${box.w}×${box.h}px)`}
               aria-pressed={selectedIndex === box.idx}
               onclick={() => selectBox(box.idx)}
-              onfocus={() => (selectedIndex = box.idx)}
             >
               <span class="shot-box-tag">{box.label}</span>
             </button>

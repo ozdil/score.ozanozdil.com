@@ -71,6 +71,9 @@ if (!site) {
   Astro.response.headers.set('Cache-Control', 'no-store');
 } else if (site.status === 'active' || site.status === 'stale') {
   viewMode = 'scored';
+  if (site.status === 'stale') {
+    Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
+  }
 } else {
   viewMode = 'non_active';
   Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
@@ -94,7 +97,7 @@ if (viewMode === 'scored' && site) {
   history = rawHistory;
 }
 
-const isNoindex = viewMode !== 'scored';
+const isNoindex = !site || site.status !== 'active';
 const ogImage =
   viewMode === 'scored' && site?.og_image_key
     ? `/og/${encodeURIComponent(site.domain)}.png`

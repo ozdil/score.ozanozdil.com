@@ -213,6 +213,21 @@
     });
   }
 
+  function handleRefreshFailures(responses: Response[]): boolean {
+    const failed = responses.filter((r) => !r.ok);
+    if (failed.length === 0) return false;
+    const authFail = failed.find((r) => r.status === 401 || r.status === 403);
+    if (authFail) {
+      autoRefreshJobs = false;
+      stopJobsTimer();
+      setNotice('err', `${dict.admin.unauthorized} (${authFail.status})`);
+      return true;
+    }
+    const statuses = [...new Set(failed.map((r) => r.status))].join(', ');
+    setNotice('err', `${dict.admin.messages.errorGeneric} (${statuses})`);
+    return true;
+  }
+
   async function refreshAll() {
     busyKey = 'refresh-all';
     try {
@@ -240,6 +255,7 @@
         const d = (await appRes.json()) as { appeals?: AppealRow[] };
         if (Array.isArray(d.appeals)) appealsOverride = d.appeals;
       }
+      handleRefreshFailures([sRes, sitesRes, jobsRes, sugRes, appRes]);
     } catch {
       setNotice('err', dict.admin.messages.errorGeneric);
     } finally {
@@ -248,8 +264,16 @@
   }
 
   async function refreshStats() {
-    const res = await apiFetch('/api/admin/stats');
-    if (res.ok) statsOverride = (await res.json()) as AdminStats;
+    try {
+      const res = await apiFetch('/api/admin/stats');
+      if (res.ok) {
+        statsOverride = (await res.json()) as AdminStats;
+      } else {
+        handleRefreshFailures([res]);
+      }
+    } catch {
+      setNotice('err', dict.admin.messages.errorGeneric);
+    }
   }
 
   async function refreshJobs() {
@@ -264,6 +288,7 @@
         if (Array.isArray(d.jobs)) jobsOverride = d.jobs;
       }
       if (sRes.ok) statsOverride = (await sRes.json()) as AdminStats;
+      handleRefreshFailures([jRes, sRes]);
     } catch {
       setNotice('err', dict.admin.messages.errorGeneric);
     } finally {

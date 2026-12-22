@@ -18,7 +18,7 @@
     gradeCssVar,
     safeHttpHref,
   } from '../../lib/format.ts';
-  import { WEIGHTS, computeGrade, scoreMetrics } from '../../scoring/rubric.ts';
+  import { SCORING_VERSION, WEIGHTS, computeGrade, scoreMetrics } from '../../scoring/rubric.ts';
   import type {
     PageKind,
     PenaltyItem,
@@ -105,7 +105,11 @@
   }
 
   let parsedMetrics = $derived(parseMetrics(activeScan?.metrics_json));
-  let computedBreakdown = $derived(parsedMetrics ? scoreMetrics(parsedMetrics) : null);
+  let computedBreakdown = $derived(
+    parsedMetrics && activeScan?.scoring_version === SCORING_VERSION
+      ? scoreMetrics(parsedMetrics)
+      : null,
+  );
   let annotations = $derived(parseAnnotations(activeScan?.annotations_json));
 
   let overallScore = $derived(site.overall_score ?? activeScan?.total_score ?? null);
