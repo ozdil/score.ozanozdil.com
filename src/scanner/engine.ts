@@ -377,13 +377,22 @@ export interface RouteRequestLike {
   resourceType(): string;
   isNavigationRequest(): boolean;
   redirectedFrom(): RouteRequestLike | null;
+  method?: () => string;
+  headers?: () => Record<string, string>;
+}
+
+export interface RouteFetchOptions {
+  url?: string;
+  maxRedirects?: number;
+  method?: string;
+  headers?: Record<string, string>;
 }
 
 export interface RouteLike<TResponse extends RouteResponseLike = RouteResponseLike> {
   request(): RouteRequestLike;
   continue(): Promise<void>;
   abort(errorCode?: string): Promise<void>;
-  fetch(options?: { maxRedirects?: number }): Promise<TResponse>;
+  fetch(options?: RouteFetchOptions): Promise<TResponse>;
   fulfill(options: { response: TResponse }): Promise<void>;
 }
 
@@ -392,6 +401,9 @@ export interface RouteGuardState {
   hopCounts: Map<string, number>;
   mainFrameSsrfError: SsrfBlockedError | null;
   isMainFrameRequest?: (request: RouteRequestLike) => boolean;
+  mainFrameFinalUrl?: string | null;
+  mainFrameStatus?: number | null;
+  mainFrameHeaders?: Record<string, string> | null;
 }
 
 export interface ObservedRequest {
@@ -408,10 +420,48 @@ export interface ClassifiedNetworkMetrics {
 }
 
 export const MAX_REDIRECT_HOPS = 5;
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const REDIRECT_GET_STRIPPED_HEADERS = new Set([
+  'content-encoding',
+  'content-language',
+  'content-length',
+  'content-location',
+  'content-type',
+]);
 
 export function isAllowedInlineScheme(url: string): boolean {
   return url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('about:');
+}
+
+function hasAnyHeader(
+  headers: Record<string, string> | null | undefined,
+): headers is Record<string, string> {
+  return Boolean(headers && Object.keys(headers).length > 0);
+}
+
+/**
+ * Selects the highest-priority non-empty header map (`routeHeaders`, then
+ * `mainHeaders`), parses its security headers, and falls back to `probeHeaders`
+ * when neither Browser Run response object provided any headers.
+ */
+export function resolveEffectiveSecurityHeaders(
+  routeHeaders: Record<string, string> | null | undefined,
+  mainHeaders: Record<string, string> | null | undefined,
+  probeHeaders: SecurityHeadersMetrics,
+): SecurityHeadersMetrics {
+  const effective = hasAnyHeader(routeHeaders)
+    ? routeHeaders
+    : hasAnyHeader(mainHeaders)
+      ? mainHeaders
+      : null;
+  if (!effective) {
+    return probeHeaders;
+  }
+  const parsed = new Headers();
+  for (const [key, value] of Object.entries(effective)) {
+    parsed.set(key, value);
+  }
+  return parseSecurityHeaders(parsed);
 }
 
 function extractHost(url: string): string {
@@ -426,7 +476,7 @@ function isSameOrSubdomain(host: string, root: string): boolean {
   return Boolean(host && root && (host === root || host.endsWith(`.${root}`)));
 }
 
-function getHeaderCaseInsensitive(
+export function getHeaderCaseInsensitive(
   headers: Record<string, string>,
   targetName: string,
 ): string | null {
@@ -494,12 +544,60 @@ async function safeDispose(response: RouteResponseLike | null): Promise<void> {
   }
 }
 
+function resolveRedirectMethod(status: number, currentMethod: string | undefined): string | undefined {
+  if (!currentMethod) {
+    return undefined;
+  }
+  if (status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') {
+    return 'GET';
+  }
+  if ((status === 301 || status === 302) && currentMethod === 'POST') {
+    return 'GET';
+  }
+  return currentMethod;
+}
+
+function buildRedirectHeaders(
+  rawHeaders: Record<string, string>,
+  stripAuthorization: boolean,
+  methodChangedToGet: boolean,
+): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  let changed = false;
+  for (const [key, value] of Object.entries(rawHeaders)) {
+    const lower = key.toLowerCase();
+    if (lower === 'host' || lower === 'cookie') {
+      changed = true;
+      continue;
+    }
+    if (stripAuthorization && lower === 'authorization') {
+      changed = true;
+      continue;
+    }
+    if (methodChangedToGet && REDIRECT_GET_STRIPPED_HEADERS.has(lower)) {
+      changed = true;
+      continue;
+    }
+    out[key] = value;
+  }
+  return changed ? out : undefined;
+}
+
+function getOrigin(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Intercepts a Browser Run request with manual redirect validation (`maxRedirects: 0`),
  * enforcing `assertSafePublicUrl` on both the initial target and every 3xx `Location`
- * hop up to `state.maxRedirects`. Fulfilling validated responses via
- * `route.fulfill({ response })` preserves `Set-Cookie` and `Content-Type`, handles
- * `http: -> https:` upgrades natively, and keeps `page.url()` accurate.
+ * hop up to `state.maxRedirects`. Follows validated redirects inside the route handler
+ * rather than passing raw 3xx responses to `route.fulfill({ response })`, which avoids
+ * Chromium CDP rendering redirect bodies verbatim, and captures main-frame final URL,
+ * status, and headers before fulfilling the final response.
  */
 export async function handleGuardedRoute<
   TResponse extends RouteResponseLike = RouteResponseLike,
@@ -531,6 +629,16 @@ export async function handleGuardedRoute<
     return;
   }
 
+  const resourceType = req.resourceType();
+  const initialOrigin = getOrigin(reqUrl);
+  let leftInitialOrigin = false;
+  let currentUrl = reqUrl;
+  let currentMethod = typeof req.method === 'function' ? req.method().toUpperCase() : undefined;
+  let hops = Math.max(
+    countRedirectChainHops(req),
+    state.hopCounts.get(`${resourceType}:${currentUrl}`) ?? 0,
+  );
+
   let response: TResponse | null = null;
   try {
     response = await route.fetch({ maxRedirects: 0 });
@@ -540,45 +648,90 @@ export async function handleGuardedRoute<
   }
 
   try {
-    const status = response.status();
-    if (REDIRECT_STATUSES.has(status)) {
-      const location = getHeaderCaseInsensitive(response.headers(), 'location');
-      if (location) {
-        const resourceType = req.resourceType();
-        const hopKey = `${resourceType}:${reqUrl}`;
-        const chainHops = countRedirectChainHops(req);
-        const mappedHops = state.hopCounts.get(hopKey) ?? 0;
-        const hops = Math.max(chainHops, mappedHops);
+    while (true) {
+      const status = response.status();
+      const headers = response.headers();
+      if (REDIRECT_STATUSES.has(status)) {
+        const location = getHeaderCaseInsensitive(headers, 'location');
+        if (location) {
+          if (hops >= state.maxRedirects) {
+            await blockWithSsrf(
+              new SsrfBlockedError(`Too many redirects (max ${state.maxRedirects})`),
+            );
+            return;
+          }
 
-        if (hops >= state.maxRedirects) {
-          await blockWithSsrf(
-            new SsrfBlockedError(`Too many redirects (max ${state.maxRedirects})`),
+          let nextUrl: string;
+          try {
+            nextUrl = new URL(location, currentUrl).toString();
+          } catch {
+            await blockWithSsrf(new SsrfBlockedError('Invalid redirect Location header'));
+            return;
+          }
+
+          try {
+            assertSafePublicUrl(nextUrl);
+          } catch (err) {
+            const ssrfErr =
+              err instanceof SsrfBlockedError ? err : new SsrfBlockedError(String(err));
+            await blockWithSsrf(ssrfErr);
+            return;
+          }
+
+          hops += 1;
+          state.hopCounts.set(`${resourceType}:${nextUrl}`, hops);
+
+          const nextOrigin = getOrigin(nextUrl);
+          if (!initialOrigin || !nextOrigin || nextOrigin !== initialOrigin) {
+            leftInitialOrigin = true;
+          }
+          const nextMethod = resolveRedirectMethod(status, currentMethod);
+          const methodChangedToGet = Boolean(
+            nextMethod && currentMethod && nextMethod !== currentMethod,
           );
-          return;
-        }
+          const fetchOpts: RouteFetchOptions = {
+            url: nextUrl,
+            maxRedirects: 0,
+          };
+          if (methodChangedToGet && nextMethod) {
+            fetchOpts.method = nextMethod;
+          }
+          if (typeof req.headers === 'function') {
+            const sanitized = buildRedirectHeaders(
+              req.headers(),
+              leftInitialOrigin,
+              methodChangedToGet,
+            );
+            if (sanitized) {
+              fetchOpts.headers = sanitized;
+            }
+          }
 
-        let nextUrl: string;
-        try {
-          nextUrl = new URL(location, reqUrl).toString();
-        } catch {
-          await blockWithSsrf(new SsrfBlockedError('Invalid redirect Location header'));
-          return;
-        }
+          const prevResponse = response;
+          response = null;
+          await safeDispose(prevResponse);
 
-        try {
-          assertSafePublicUrl(nextUrl);
-        } catch (err) {
-          const ssrfErr =
-            err instanceof SsrfBlockedError ? err : new SsrfBlockedError(String(err));
-          await blockWithSsrf(ssrfErr);
-          return;
+          currentUrl = nextUrl;
+          currentMethod = nextMethod;
+          try {
+            response = await route.fetch(fetchOpts);
+          } catch {
+            await safeAbort(route, 'failed');
+            return;
+          }
+          continue;
         }
-
-        state.hopCounts.set(`${resourceType}:${nextUrl}`, hops + 1);
       }
-    }
 
-    await safeFulfill(route, response);
+      if (isMainFrame) {
+        state.mainFrameFinalUrl = currentUrl;
+        state.mainFrameStatus = status;
+        state.mainFrameHeaders = { ...headers };
+      }
+
+      await safeFulfill(route, response);
+      return;
+    }
   } finally {
     await safeDispose(response);
   }

@@ -26,11 +26,13 @@ import {
   classifyObservedRequests,
   createSingleFlightBrowserGetter,
   extractColoFromCfRay,
+  getHeaderCaseInsensitive,
   handleGuardedRoute,
   isAllowedInlineScheme,
   MAX_REDIRECT_HOPS,
-  parseSecurityHeaders,
   probeHttp,
+  REDIRECT_STATUSES,
+  resolveEffectiveSecurityHeaders,
   VIEWPORT_CONFIGS,
   type BrowserLifecycleLike,
   type ClassifiedNetworkMetrics,
@@ -60,6 +62,7 @@ export {
   classifyObservedRequests,
   createSingleFlightBrowserGetter,
   handleGuardedRoute,
+  resolveEffectiveSecurityHeaders,
   type BrowserLifecycleLike,
   type ClassifiedNetworkMetrics,
   type ObservedRequest,
@@ -81,6 +84,7 @@ const NAV_TIMEOUT_MS = 20_000;
 const LOAD_WAIT_MS = 8_000;
 const SETTLE_WAIT_MS = 3_500;
 const SCREENSHOT_TIMEOUT_MS = 10_000;
+const HTTP_UPGRADE_TIMEOUT_MS = 6_000;
 const BROWSER_KEEP_ALIVE_MS = 60_000;
 
 function extractHost(url: string): string {
@@ -145,6 +149,83 @@ function toRecordHeaders(headers: Record<string, string>): Headers {
   return out;
 }
 
+function hasAnyHeader(
+  headers: Record<string, string> | null | undefined,
+): headers is Record<string, string> {
+  return Boolean(headers && Object.keys(headers).length > 0);
+}
+
+/**
+ * Fallback `http:// -> https://` check executed via Browser Run's container
+ * (`context.request`) rather than the Worker's fetcher so same-zone targets
+ * (e.g. `ozanozdil.com`) are not penalized by Worker zone-loop limitations.
+ */
+async function checkHttpToHttpsRedirectViaContext(
+  context: BrowserContext,
+  targetUrl: string,
+): Promise<boolean> {
+  const httpStart = new URL(targetUrl);
+  httpStart.protocol = 'http:';
+  let currentUrl = assertSafePublicUrl(httpStart.toString()).toString();
+  let method: 'HEAD' | 'GET' = 'HEAD';
+  let retriedWithGet = false;
+
+  for (let hops = 0; hops <= MAX_REDIRECT_HOPS; ) {
+    let res: APIResponse | null = null;
+    try {
+      res = await context.request.fetch(currentUrl, {
+        method,
+        maxRedirects: 0,
+        timeout: HTTP_UPGRADE_TIMEOUT_MS,
+        headers: { 'User-Agent': VIEWPORT_CONFIGS.desktop.userAgent },
+      });
+    } catch (err) {
+      if (err instanceof SsrfBlockedError) {
+        throw err;
+      }
+      return false;
+    }
+
+    try {
+      const status = res.status();
+      const headers = res.headers();
+
+      if (method === 'HEAD' && !retriedWithGet && (status === 405 || status === 501)) {
+        retriedWithGet = true;
+        method = 'GET';
+        continue;
+      }
+
+      if (REDIRECT_STATUSES.has(status)) {
+        const location = getHeaderCaseInsensitive(headers, 'location');
+        if (!location) {
+          return false;
+        }
+        if (hops >= MAX_REDIRECT_HOPS) {
+          throw new SsrfBlockedError(`Too many redirects (max ${MAX_REDIRECT_HOPS})`);
+        }
+        let nextUrl: string;
+        try {
+          nextUrl = new URL(location, currentUrl).toString();
+        } catch {
+          throw new SsrfBlockedError('Invalid redirect Location header');
+        }
+        currentUrl = assertSafePublicUrl(nextUrl).toString();
+        hops += 1;
+        method = 'HEAD';
+        retriedWithGet = false;
+        continue;
+      }
+
+      return currentUrl.startsWith('https://');
+    } finally {
+      await res.dispose().catch(() => undefined);
+    }
+  }
+
+  return false;
+}
+
 function buildEmptyProbeFailure(
   viewport: ViewportKind,
   targetUrl: string,
@@ -184,6 +265,7 @@ export function createBrowserRunEngine(
     launch(browserBinding, { keep_alive: BROWSER_KEEP_ALIVE_MS }),
   );
   const httpCache = new Map<string, HttpSecurityProbe>();
+  const httpUpgradeCache = new Map<string, boolean>();
 
   const cachedProbeHttp = async (url: string): Promise<HttpSecurityProbe> => {
     const validated = assertSafePublicUrl(url).toString();
@@ -192,6 +274,12 @@ export function createBrowserRunEngine(
       return cached;
     }
     const probe = await probeHttp(validated);
+    if (probe.errorReason) {
+      console.warn('[scanner] probeHttp error', {
+        url: validated,
+        errorReason: probe.errorReason,
+      });
+    }
     httpCache.set(validated, probe);
     return probe;
   };
@@ -215,12 +303,32 @@ export function createBrowserRunEngine(
         );
       }
 
+      let startUrl = targetUrl;
+      if (
+        !httpProbe.errorReason &&
+        httpProbe.httpStatus >= 200 &&
+        httpProbe.httpStatus < 400 &&
+        httpProbe.finalUrl
+      ) {
+        try {
+          startUrl = assertSafePublicUrl(httpProbe.finalUrl).toString();
+        } catch (err) {
+          if (err instanceof SsrfBlockedError) {
+            throw err;
+          }
+          startUrl = targetUrl;
+        }
+      }
+
       const vpConfig = VIEWPORT_CONFIGS[viewport];
       let context: BrowserContext | null = null;
       const routeState: RouteGuardState = {
         maxRedirects: MAX_REDIRECT_HOPS,
         hopCounts: new Map<string, number>(),
         mainFrameSsrfError: null,
+        mainFrameFinalUrl: null,
+        mainFrameStatus: null,
+        mainFrameHeaders: null,
       };
 
       try {
@@ -290,7 +398,7 @@ export function createBrowserRunEngine(
           );
         });
 
-        const mainResponse = await page.goto(targetUrl, {
+        const mainResponse = await page.goto(startUrl, {
           waitUntil: 'domcontentloaded',
           timeout: NAV_TIMEOUT_MS,
         });
@@ -313,22 +421,32 @@ export function createBrowserRunEngine(
           throw routeState.mainFrameSsrfError;
         }
 
-        const finalUrl = page.url();
+        const finalUrl = routeState.mainFrameFinalUrl ?? page.url();
         assertSafePublicUrl(finalUrl);
         const pageIsHttps = finalUrl.startsWith('https://');
         const networkMetrics = classifyObservedRequests(observedRequests, finalUrl);
 
-        const httpStatus = mainResponse ? mainResponse.status() : httpProbe.httpStatus;
-        const responseHeaders = mainResponse
-          ? toRecordHeaders(mainResponse.headers())
+        const mainHeadersRecord = mainResponse ? mainResponse.headers() : null;
+        const effectiveHeadersRecord = hasAnyHeader(routeState.mainFrameHeaders)
+          ? routeState.mainFrameHeaders
+          : hasAnyHeader(mainHeadersRecord)
+            ? mainHeadersRecord
+            : null;
+        const httpStatus =
+          routeState.mainFrameStatus ??
+          (mainResponse ? mainResponse.status() : httpProbe.httpStatus);
+        const responseHeaders = effectiveHeadersRecord
+          ? toRecordHeaders(effectiveHeadersRecord)
           : null;
         const scanRegion =
           coloHint ??
           (responseHeaders ? extractColoFromCfRay(responseHeaders.get('cf-ray')) : null) ??
           httpProbe.cfRayColo;
-        const headers = responseHeaders
-          ? parseSecurityHeaders(responseHeaders)
-          : httpProbe.headers;
+        const headers = resolveEffectiveSecurityHeaders(
+          routeState.mainFrameHeaders,
+          mainHeadersRecord,
+          httpProbe.headers,
+        );
 
         const probeScript = buildProbeScript({
           viewport,
@@ -401,6 +519,17 @@ export function createBrowserRunEngine(
         });
 
         const cookies = await context.cookies();
+        let redirectsHttpToHttps =
+          httpProbe.redirectsHttpToHttps || (targetUrl.startsWith('http://') && pageIsHttps);
+        if (!redirectsHttpToHttps && pageIsHttps) {
+          const cachedUpgrade = httpUpgradeCache.get(targetUrl);
+          if (cachedUpgrade !== undefined) {
+            redirectsHttpToHttps = cachedUpgrade;
+          } else {
+            redirectsHttpToHttps = await checkHttpToHttpsRedirectViaContext(context, targetUrl);
+            httpUpgradeCache.set(targetUrl, redirectsHttpToHttps);
+          }
+        }
         const metrics: RawPageMetrics = {
           viewport,
           adCoverageRatio,
@@ -424,8 +553,7 @@ export function createBrowserRunEngine(
           stickyChromeHeightRatio: dom.stickyChromeHeightRatio,
           hasPaywall: paywallKind !== null,
           isHttps: pageIsHttps,
-          redirectsHttpToHttps:
-            httpProbe.redirectsHttpToHttps || (targetUrl.startsWith('http://') && pageIsHttps),
+          redirectsHttpToHttps,
           mixedContentCount: Math.max(
             networkMetrics.networkMixedContentCount,
             dom.domMixedContentCount,

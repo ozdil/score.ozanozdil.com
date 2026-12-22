@@ -27,6 +27,7 @@ import {
   handleGuardedRoute,
   parseSecurityHeaders,
   probeHttp,
+  resolveEffectiveSecurityHeaders,
 } from '../src/scanner/engine.ts';
 import { SsrfBlockedError } from '../src/scanner/ssrf.ts';
 
@@ -856,14 +857,18 @@ test('probe-script excludes CMP backdrop, isolates tall DISMISS cookie wall, and
   assert.ok(res3.adRects.some((r) => r.width === 728 && r.height === 90));
 });
 
-test('handleGuardedRoute validates every redirect hop, caps hops, and flags main-frame SSRF', async () => {
+test('handleGuardedRoute validates and follows redirect hops, caps hops, records main-frame metadata, and flags main-frame SSRF', async () => {
   const makeMockRoute = (url, opts = {}) => {
     const events = [];
+    const fetchCalls = [];
+    let fetchIndex = 0;
     const req = {
       url: () => url,
       resourceType: () => opts.resourceType ?? 'document',
       isNavigationRequest: () => opts.isNavigationRequest ?? true,
       redirectedFrom: () => opts.redirectedFrom ?? null,
+      ...(opts.method ? { method: () => opts.method } : {}),
+      ...(opts.reqHeaders ? { headers: () => opts.reqHeaders } : {}),
     };
     const route = {
       request: () => req,
@@ -874,13 +879,32 @@ test('handleGuardedRoute validates every redirect hop, caps hops, and flags main
         events.push(`abort:${code}`);
       },
       fetch: async (fetchOpts) => {
-        events.push(`fetch:maxRedirects=${fetchOpts?.maxRedirects}`);
+        fetchCalls.push(fetchOpts);
+        const hopUrl = fetchOpts?.url ?? url;
+        events.push(
+          fetchOpts?.url
+            ? `fetch:url=${hopUrl}:maxRedirects=${fetchOpts?.maxRedirects}`
+            : `fetch:maxRedirects=${fetchOpts?.maxRedirects}`,
+        );
         if (opts.fetchError) throw opts.fetchError;
+        const step = Array.isArray(opts.responses)
+          ? opts.responses[fetchIndex]
+          : opts.responses
+            ? opts.responses[hopUrl]
+            : {
+                status: opts.status ?? 200,
+                headers: opts.headers ?? { 'content-type': 'text/html' },
+              };
+        fetchIndex += 1;
+        if (!step) {
+          throw new Error(`Unexpected fetch for ${hopUrl}`);
+        }
+        const statusCode = step.status ?? 200;
         return {
-          status: () => opts.status ?? 200,
-          headers: () => opts.headers ?? { 'content-type': 'text/html' },
+          status: () => statusCode,
+          headers: () => step.headers ?? { 'content-type': 'text/html' },
           dispose: async () => {
-            events.push('dispose');
+            events.push(`dispose:${statusCode}`);
           },
         };
       },
@@ -888,7 +912,7 @@ test('handleGuardedRoute validates every redirect hop, caps hops, and flags main
         events.push(`fulfill:${response.status()}`);
       },
     };
-    return { route, events };
+    return { route, events, fetchCalls };
   };
 
   // Inline data: URL continues without fetch
@@ -911,7 +935,7 @@ test('handleGuardedRoute validates every redirect hop, caps hops, and flags main
     headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
   });
   await handleGuardedRoute(ssrfMock.route, ssrfState);
-  assert.deepEqual(ssrfMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.deepEqual(ssrfMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
   assert.ok(ssrfState.mainFrameSsrfError instanceof SsrfBlockedError);
 
   // Subresource 302 to loopback aborted WITHOUT setting mainFrameSsrfError
@@ -923,29 +947,164 @@ test('handleGuardedRoute validates every redirect hop, caps hops, and flags main
     headers: { location: 'http://127.0.0.1/evil' },
   });
   await handleGuardedRoute(subMock.route, subState);
-  assert.deepEqual(subMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.deepEqual(subMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
   assert.equal(subState.mainFrameSsrfError, null);
 
-  // Valid http->https 301 fulfills response and increments hopCount
+  // Valid 301 -> 301 (relative Location) -> 200 follows Location, disposes intermediates,
+  // records final URL/status/headers, and fulfills ONLY the 200 response.
   const okState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
-  const okMock = makeMockRoute('http://example.com/', {
-    status: 301,
-    headers: { location: 'https://example.com/', 'set-cookie': 'a=1' },
+  const finalHeaders = {
+    'content-type': 'text/html; charset=utf-8',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
+    'content-security-policy': "default-src 'self'; frame-ancestors 'none'",
+  };
+  const okMock = makeMockRoute('https://gov.example/', {
+    responses: [
+      { status: 301, headers: { location: 'https://www.gov.example/', 'set-cookie': 'a=1' } },
+      { status: 301, headers: { location: '/home' } },
+      { status: 200, headers: finalHeaders },
+    ],
   });
   await handleGuardedRoute(okMock.route, okState);
-  assert.deepEqual(okMock.events, ['fetch:maxRedirects=0', 'fulfill:301', 'dispose']);
-  assert.equal(okState.hopCounts.get('document:https://example.com/'), 1);
+  assert.deepEqual(okMock.events, [
+    'fetch:maxRedirects=0',
+    'dispose:301',
+    'fetch:url=https://www.gov.example/:maxRedirects=0',
+    'dispose:301',
+    'fetch:url=https://www.gov.example/home:maxRedirects=0',
+    'fulfill:200',
+    'dispose:200',
+  ]);
+  assert.equal(okState.mainFrameFinalUrl, 'https://www.gov.example/home');
+  assert.equal(okState.mainFrameStatus, 200);
+  assert.deepEqual(okState.mainFrameHeaders, finalHeaders);
+  assert.equal(okState.hopCounts.get('document:https://www.gov.example/'), 1);
+  assert.equal(okState.hopCounts.get('document:https://www.gov.example/home'), 2);
   assert.equal(okState.mainFrameSsrfError, null);
 
-  // Redirect chain exceeding maxRedirects (5) aborts with SsrfBlockedError
+  // Subresource redirect does NOT overwrite main-frame metadata
+  const subRedirectMock = makeMockRoute('https://cdn.example/old.js', {
+    resourceType: 'script',
+    isNavigationRequest: false,
+    responses: [
+      { status: 301, headers: { location: 'https://cdn.example/new.js' } },
+      { status: 200, headers: { 'content-type': 'application/javascript' } },
+    ],
+  });
+  await handleGuardedRoute(subRedirectMock.route, okState);
+  assert.equal(okState.mainFrameFinalUrl, 'https://www.gov.example/home');
+  assert.equal(okState.mainFrameStatus, 200);
+  assert.deepEqual(okState.mainFrameHeaders, finalHeaders);
+
+  // Non-redirect first hop still captures main-frame headers/status/URL
+  const directState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const directMock = makeMockRoute('https://direct.example/', {
+    status: 200,
+    headers: { 'strict-transport-security': 'max-age=63072000', 'x-content-type-options': 'nosniff' },
+  });
+  await handleGuardedRoute(directMock.route, directState);
+  assert.equal(directState.mainFrameFinalUrl, 'https://direct.example/');
+  assert.equal(directState.mainFrameStatus, 200);
+  assert.deepEqual(directState.mainFrameHeaders, {
+    'strict-transport-security': 'max-age=63072000',
+    'x-content-type-options': 'nosniff',
+  });
+
+  // Cross-origin 301 POST switches to GET and strips host, cookie, authorization, and body headers
+  const postState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const postMock = makeMockRoute('https://origin-a.example/submit', {
+    method: 'POST',
+    reqHeaders: {
+      host: 'origin-a.example',
+      cookie: 'session=abc',
+      authorization: 'Bearer secret',
+      'content-type': 'application/json',
+      'content-length': '12',
+      'user-agent': 'TestUA',
+    },
+    responses: [
+      { status: 301, headers: { location: 'https://origin-b.example/result' } },
+      { status: 200, headers: { 'content-type': 'text/html' } },
+    ],
+  });
+  await handleGuardedRoute(postMock.route, postState);
+  assert.equal(postMock.fetchCalls[1].method, 'GET');
+  assert.deepEqual(postMock.fetchCalls[1].headers, { 'user-agent': 'TestUA' });
+
+  // Seeded redirect count at maxRedirects (5) aborts with SsrfBlockedError
   okState.hopCounts.set('document:https://loop.example/', 5);
   const loopMock = makeMockRoute('https://loop.example/', {
     status: 302,
     headers: { location: 'https://loop2.example/' },
   });
   await handleGuardedRoute(loopMock.route, okState);
-  assert.deepEqual(loopMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose']);
+  assert.deepEqual(loopMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
   assert.ok(okState.mainFrameSsrfError instanceof SsrfBlockedError);
+
+  // Real 6-hop chain exceeding maxRedirects (5) aborts with SsrfBlockedError
+  const chainState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
+  const chainMock = makeMockRoute('https://hop0.example/', {
+    responses: [
+      { status: 302, headers: { location: 'https://hop1.example/' } },
+      { status: 302, headers: { location: 'https://hop2.example/' } },
+      { status: 302, headers: { location: 'https://hop3.example/' } },
+      { status: 302, headers: { location: 'https://hop4.example/' } },
+      { status: 302, headers: { location: 'https://hop5.example/' } },
+      { status: 302, headers: { location: 'https://hop6.example/' } },
+    ],
+  });
+  await handleGuardedRoute(chainMock.route, chainState);
+  assert.equal(chainMock.fetchCalls.length, 6);
+  assert.ok(chainMock.events.includes('abort:blockedbyclient'));
+  assert.equal(chainMock.events.some((e) => e.startsWith('fulfill:')), false);
+  assert.ok(chainState.mainFrameSsrfError instanceof SsrfBlockedError);
+});
+
+test('resolveEffectiveSecurityHeaders prioritizes non-empty routeHeaders, then mainHeaders, then probeHeaders', () => {
+  const probeHeaders = {
+    hsts: true,
+    csp: true,
+    xContentTypeOptions: true,
+    xFrameOptions: true,
+    referrerPolicy: true,
+    permissionsPolicy: true,
+  };
+
+  assert.deepEqual(
+    resolveEffectiveSecurityHeaders(
+      { 'Strict-Transport-Security': 'max-age=31536000', 'X-Content-Type-Options': 'nosniff' },
+      { 'Content-Security-Policy': "default-src 'self'" },
+      probeHeaders,
+    ),
+    {
+      hsts: true,
+      csp: false,
+      xContentTypeOptions: true,
+      xFrameOptions: false,
+      referrerPolicy: false,
+      permissionsPolicy: false,
+    },
+  );
+
+  assert.deepEqual(
+    resolveEffectiveSecurityHeaders(
+      {},
+      { 'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'" },
+      probeHeaders,
+    ),
+    {
+      hsts: false,
+      csp: true,
+      xContentTypeOptions: false,
+      xFrameOptions: true,
+      referrerPolicy: false,
+      permissionsPolicy: false,
+    },
+  );
+
+  assert.deepEqual(resolveEffectiveSecurityHeaders(null, {}, probeHeaders), probeHeaders);
+  assert.deepEqual(resolveEffectiveSecurityHeaders({}, null, probeHeaders), probeHeaders);
+  assert.deepEqual(resolveEffectiveSecurityHeaders(undefined, undefined, probeHeaders), probeHeaders);
 });
 
 test('classifyObservedRequests evaluates mixed content and tracker exclusion against finalUrl', () => {
