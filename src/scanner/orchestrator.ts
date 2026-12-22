@@ -45,6 +45,7 @@ import type {
   ScannerEngine,
   ViewportKind,
 } from './engine.ts';
+import type { OgCardInput, OgCardStatus } from './og-card.ts';
 import { SsrfBlockedError } from './ssrf.ts';
 
 export interface R2LikeObject {
@@ -387,6 +388,28 @@ function computeAggregateFromSampleRows(
   };
 }
 
+function buildOgCardInput(
+  site: SiteRow,
+  status: OgCardStatus,
+  overallScore: number | null,
+  grade: Grade | null,
+  categories: { ads: number; security: number; perf: number; layout: number } | null,
+  scannedAt: string,
+  scanRegion: string | null,
+): OgCardInput {
+  return {
+    domain: site.domain,
+    displayName: site.display_name,
+    overallScore,
+    grade,
+    categories,
+    status,
+    scannedAt,
+    scanRegion,
+    scoringVersion: status === 'active' ? SCORING_VERSION : null,
+  };
+}
+
 /**
  * Executes a full single-site scan pipeline with opt-out protection, SSRF &
  * `robots.txt` pre-checks, single-flight Browser Run reuse, grace-period state
@@ -490,6 +513,18 @@ export async function runSiteScan(
         if (homeDesktop.outcome === 'blocked_robots') {
           sampleConsecutiveFailures = 0;
         }
+        // Emit matching mobile row under the same scan_group_id so latest scans never mix groups or keep dangling R2 keys.
+        entries.push(
+          buildEmptyScanItem(
+            'home',
+            'mobile',
+            site.homepage_url,
+            homeDesktop.outcome,
+            errorReason,
+            scanRegion,
+            scannedAt,
+          ),
+        );
       } else {
         const mobileRes = await safeScanViewport(engine, site.homepage_url, 'mobile', scanRegion);
         const homeMobile = mobileRes.probe;
@@ -567,19 +602,37 @@ export async function runSiteScan(
                 entries.push(toPreparedScanEntry('sample', smProbe, sampleMobileBreakdown, scannedAt));
 
                 sampleOutcome = resolveCombinedOutcome(sdProbe.outcome, smProbe.outcome);
-                samplePaywall = Boolean(sdProbe.metrics?.hasPaywall || smProbe.metrics?.hasPaywall);
+                samplePaywall =
+                  sampleOutcome === 'paywall' ||
+                  sampleOutcome === 'login_wall' ||
+                  Boolean(sdProbe.metrics?.hasPaywall || smProbe.metrics?.hasPaywall);
               } else {
                 sampleOutcome = sdProbe.outcome;
+                samplePaywall =
+                  sampleOutcome === 'paywall' ||
+                  sampleOutcome === 'login_wall' ||
+                  Boolean(sdProbe.metrics?.hasPaywall);
+                entries.push(
+                  buildEmptyScanItem(
+                    'sample',
+                    'mobile',
+                    site.sample_url,
+                    sdProbe.outcome,
+                    sdProbe.errorReason ?? sdProbe.wafReason ?? null,
+                    scanRegion,
+                    scannedAt,
+                  ),
+                );
               }
             }
 
             const sampleState = nextSampleFailureState(site.sample_consecutive_failures, sampleOutcome);
             sampleConsecutiveFailures = sampleState.sampleFailures;
             sampleAlert = sampleState.shouldAlert;
+            hasPaywall = hasPaywall || samplePaywall;
 
             if (sampleOutcome === 'ok' && sampleDesktopBreakdown && sampleMobileBreakdown) {
               sampleAggregate = aggregatePair(sampleDesktopBreakdown, sampleMobileBreakdown);
-              hasPaywall = hasPaywall || samplePaywall;
             } else if (sampleState.holdPreviousSampleScore) {
               const prevSampleRows = await getLastValidSampleScans(db, site.id, SCORING_VERSION);
               const held = computeAggregateFromSampleRows(prevSampleRows);
@@ -634,6 +687,28 @@ export async function runSiteScan(
     let finalLayout: number | null = null;
     let ogImageKey: string | null = null;
 
+    const uploadOgCard = async (ogInput: OgCardInput): Promise<string | null> => {
+      try {
+        const ogBytes = await engine.renderOgPng(ogInput);
+        if (!ogBytes || ogBytes.byteLength === 0) {
+          return null;
+        }
+        const hash = await shortSha256Hex(ogBytes, 12);
+        const key = `og/${site.domain}-${hash}.png`;
+        await media.put(key, ogBytes, {
+          httpMetadata: {
+            contentType: 'image/png',
+            cacheControl: 'public, max-age=31536000, immutable',
+          },
+        });
+        uploadedKeys.push(key);
+        return key;
+      } catch {
+        // Keep scan results even if OG card rendering hits a transient failure.
+        return null;
+      }
+    };
+
     if (nextState.status === 'active' && homeAggregate) {
       const combined = combinePageAggregates(homeAggregate, sampleAggregate);
       finalOverallScore = combined.overallScore;
@@ -675,44 +750,38 @@ export async function runSiteScan(
         }
 
         // Render and upload the language-neutral content-hashed OG PNG card.
-        try {
-          const ogBytes = await engine.renderOgPng({
-            domain: site.domain,
-            displayName: site.display_name,
-            overallScore: finalOverallScore,
-            grade: finalGrade,
-            categories: {
+        ogImageKey = await uploadOgCard(
+          buildOgCardInput(
+            site,
+            'active',
+            finalOverallScore,
+            finalGrade,
+            {
               ads: finalAds,
               security: finalSecurity,
               perf: finalPerf,
               layout: finalLayout,
             },
-            status: 'active',
             scannedAt,
             scanRegion,
-            scoringVersion: SCORING_VERSION,
-          });
-          if (ogBytes && ogBytes.byteLength > 0) {
-            const hash = await shortSha256Hex(ogBytes, 12);
-            const key = `og/${site.domain}-${hash}.png`;
-            await media.put(key, ogBytes, {
-              httpMetadata: {
-                contentType: 'image/png',
-                cacheControl: 'public, max-age=31536000, immutable',
-              },
-            });
-            uploadedKeys.push(key);
-            ogImageKey = key;
-          }
-        } catch {
-          // Keep valid scan results even if OG card rendering hits a transient failure.
-          ogImageKey = null;
-        }
+          ),
+        );
       } catch (uploadErr) {
         await safeDeleteKeys(media, uploadedKeys);
         uploadedKeys = [];
         throw uploadErr;
       }
+    } else if (
+      !nextState.keepScore &&
+      skipReason !== 'ssrf_blocked' &&
+      (nextState.status === 'blocked_waf' ||
+        nextState.status === 'paywall' ||
+        nextState.status === 'error')
+    ) {
+      // Render offline neutral N/A OG PNG for unmeasured non-opt-out terminal states.
+      ogImageKey = await uploadOgCard(
+        buildOgCardInput(site, nextState.status, null, null, null, scannedAt, scanRegion),
+      );
     }
 
     const uploadedSet = new Set(uploadedKeys);

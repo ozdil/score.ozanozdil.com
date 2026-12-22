@@ -209,12 +209,18 @@ function cloneRequestWithHeaders(request: Request, extra: Record<string, string>
   for (const [k, v] of Object.entries(extra)) {
     headers.set(k, v);
   }
-  const init: RequestInit = {
+  const init: RequestInit & { duplex?: 'half' } = {
     method: request.method,
     headers,
   };
-  if (request.method !== 'GET' && request.method !== 'HEAD' && request.body !== undefined) {
+  if (
+    request.method !== 'GET' &&
+    request.method !== 'HEAD' &&
+    request.body !== null &&
+    request.body !== undefined
+  ) {
     init.body = request.body;
+    init.duplex = 'half';
   }
   if (request.redirect !== undefined) {
     init.redirect = request.redirect;
@@ -290,6 +296,9 @@ export async function handleRequest(
           'X-Robots-Tag': 'noindex',
         });
       }
+      if (site.is_published !== 1) {
+        return plainTextResponse('Not Found', 404, { 'Cache-Control': 'public, max-age=60' });
+      }
       const svg = renderBadgeSvg(site);
       if (!svg) {
         return plainTextResponse('Gone', 410, {
@@ -328,6 +337,9 @@ export async function handleRequest(
           'Cache-Control': 'public, max-age=3600',
           'X-Robots-Tag': 'noindex',
         });
+      }
+      if (site.is_published !== 1) {
+        return plainTextResponse('Not Found', 404, { 'Cache-Control': 'public, max-age=60' });
       }
       if (!site.og_image_key) {
         return plainTextResponse('Not Found', 404, { 'Cache-Control': 'public, max-age=60' });

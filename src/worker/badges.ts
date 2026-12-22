@@ -13,8 +13,9 @@ const MAX_DOMAIN_CHARS = 42;
 const LEFT_BG = '#16171a';
 const BORDER_COLOR = '#26282d';
 const LEFT_TEXT_COLOR = '#f4f4f2';
-const RIGHT_TEXT_COLOR = '#f4f4f2';
-const NEUTRAL_BG = '#6b6f78';
+const LIGHT_TEXT_COLOR = '#f4f4f2';
+const DARK_TEXT_COLOR = '#101113';
+const NEUTRAL_BG = '#595d66';
 
 export function escapeXml(value: string): string {
   return String(value)
@@ -32,21 +33,21 @@ function truncateLabel(value: string, maxChars: number): string {
   return `${value.slice(0, maxChars - 1)}…`;
 }
 
-function gradeBadgeColor(grade: Grade | null): string {
+function gradeBadgeStyle(grade: Grade | null): { bg: string; fg: string } {
   switch (grade) {
     case 'A+':
     case 'A':
-      return '#4c9a6e';
+      return { bg: '#2d6a4f', fg: LIGHT_TEXT_COLOR };
     case 'B':
-      return '#4d88b8';
+      return { bg: '#2c5d8a', fg: LIGHT_TEXT_COLOR };
     case 'C':
-      return '#b88935';
+      return { bg: '#d4a243', fg: DARK_TEXT_COLOR };
     case 'D':
-      return '#c26a3b';
+      return { bg: '#9c431b', fg: LIGHT_TEXT_COLOR };
     case 'F':
-      return '#b84a4a';
+      return { bg: '#963434', fg: LIGHT_TEXT_COLOR };
     default:
-      return NEUTRAL_BG;
+      return { bg: NEUTRAL_BG, fg: LIGHT_TEXT_COLOR };
   }
 }
 
@@ -92,7 +93,9 @@ export function renderBadgeSvg(site: BadgeSiteInput): string | null {
       : formatScoreValue(site.overall_score!)
     : 'N/A';
 
-  const rightBg = hasPublishedScore ? gradeBadgeColor(site.grade) : NEUTRAL_BG;
+  const badgeStyle = hasPublishedScore
+    ? gradeBadgeStyle(site.grade)
+    : { bg: NEUTRAL_BG, fg: LIGHT_TEXT_COLOR };
   const leftWidth = estimateSegmentWidth(labelText);
   const rightWidth = estimateSegmentWidth(valueText);
   const totalWidth = leftWidth + rightWidth;
@@ -110,12 +113,12 @@ export function renderBadgeSvg(site: BadgeSiteInput): string | null {
     `<clipPath id="b"><rect width="${totalWidth}" height="${height}" rx="3" fill="#fff"/></clipPath>`,
     `<g clip-path="url(#b)">`,
     `<rect width="${leftWidth}" height="${height}" fill="${LEFT_BG}"/>`,
-    `<rect x="${leftWidth}" width="${rightWidth}" height="${height}" fill="${rightBg}"/>`,
+    `<rect x="${leftWidth}" width="${rightWidth}" height="${height}" fill="${badgeStyle.bg}"/>`,
     `</g>`,
     `<rect x="0.5" y="0.5" width="${totalWidth - 1}" height="${height - 1}" rx="3" fill="none" stroke="${BORDER_COLOR}"/>`,
     `<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" text-anchor="middle" dominant-baseline="central">`,
     `<text x="${leftCenter}" y="${height / 2}" fill="${LEFT_TEXT_COLOR}">${safeLabel}</text>`,
-    `<text x="${rightCenter}" y="${height / 2}" fill="${RIGHT_TEXT_COLOR}" font-weight="600">${safeValue}</text>`,
+    `<text x="${rightCenter}" y="${height / 2}" fill="${badgeStyle.fg}" font-weight="600">${safeValue}</text>`,
     `</g>`,
     `</svg>`,
   ].join('');

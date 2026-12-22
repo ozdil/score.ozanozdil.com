@@ -481,6 +481,7 @@ test('runSiteScan handles blocked_waf grace period: stale for 2 attempts keeping
   assert.equal(initialKeys.length, 3); // 2 home screenshots + 1 OG
 
   let wafScanCalls = 0;
+  const wafOgInputs = [];
   const wafEngine = {
     async probeHttp(url) {
       return makeHttpProbe(url);
@@ -503,12 +504,13 @@ test('runSiteScan handles blocked_waf grace period: stale for 2 attempts keeping
         durationMs: 120,
       };
     },
-    async renderOgPng() {
-      throw new Error('renderOgPng must not be called on blocked_waf');
+    async renderOgPng(input) {
+      wafOgInputs.push(input);
+      return new Uint8Array([137, 80, 78, 71, 9, 9, 9]);
     },
   };
 
-  // Attempt 1 -> stale, score & keys preserved
+  // Attempt 1 -> stale, score & keys preserved, no neutral OG rendered
   const s1 = await runSiteScan(await getSiteByDomain(db, 'wafsite.example'), {
     db,
     media,
@@ -521,8 +523,9 @@ test('runSiteScan handles blocked_waf grace period: stale for 2 attempts keeping
   assert.equal((await getSiteByDomain(db, 'wafsite.example')).overall_score, 100);
   for (const key of initialKeys) assert.equal(media.store.has(key), true);
   assert.equal(wafScanCalls, 1); // Stops after desktop WAF block
+  assert.equal(wafOgInputs.length, 0);
 
-  // Attempt 2 -> stale, score & keys preserved
+  // Attempt 2 -> stale, score & keys preserved, no neutral OG rendered
   const s2 = await runSiteScan(await getSiteByDomain(db, 'wafsite.example'), {
     db,
     media,
@@ -534,8 +537,9 @@ test('runSiteScan handles blocked_waf grace period: stale for 2 attempts keeping
   assert.equal(s2.deletedKeys.length, 0);
   assert.equal((await getSiteByDomain(db, 'wafsite.example')).overall_score, 100);
   for (const key of initialKeys) assert.equal(media.store.has(key), true);
+  assert.equal(wafOgInputs.length, 0);
 
-  // Attempt 3 -> blocked_waf, score cleared & old R2 keys removed
+  // Attempt 3 -> blocked_waf, old keys removed, neutral N/A OG card stored, mobile row synchronized
   const s3 = await runSiteScan(await getSiteByDomain(db, 'wafsite.example'), {
     db,
     media,
@@ -547,8 +551,23 @@ test('runSiteScan handles blocked_waf grace period: stale for 2 attempts keeping
   const finalSite = await getSiteByDomain(db, 'wafsite.example');
   assert.equal(finalSite.status, 'blocked_waf');
   assert.equal(finalSite.overall_score, null);
-  assert.equal(finalSite.og_image_key, null);
-  assert.equal(media.store.size, 0);
+  assert.equal(wafOgInputs.length, 1);
+  assert.equal(wafOgInputs[0].status, 'blocked_waf');
+  assert.equal(wafOgInputs[0].overallScore, null);
+  assert.equal(wafOgInputs[0].grade, null);
+  assert.equal(wafOgInputs[0].categories, null);
+  assert.match(finalSite.og_image_key, /^og\/wafsite\.example-[0-9a-f]{12}\.png$/);
+  for (const oldKey of initialKeys) assert.equal(media.store.has(oldKey), false);
+  assert.equal(media.store.size, 1);
+  assert.equal(media.store.has(finalSite.og_image_key), true);
+
+  const latestAfterWaf = await getLatestScansForSite(db, site.id);
+  assert.equal(latestAfterWaf.length, 2);
+  for (const row of latestAfterWaf) {
+    assert.equal(row.scan_group_id, 'grp-waf-3');
+    assert.equal(row.outcome, 'blocked_waf');
+    assert.equal(row.screenshot_key, null);
+  }
 });
 
 test('runSiteScan holds previous sample_url score for 2 transient failures and drops with alert on 3rd', async () => {
@@ -836,7 +855,36 @@ test('runCronTick claims up to 2 queued jobs first and fills remaining slots fro
   assert.equal(await getMeta(db, 'last_cron_at'), tickNow.toISOString());
 });
 
-test('renderBadgeSvg escapes XML entities, renders N/A neutral badge, handles grades, and returns null for removed', () => {
+function relativeLuminance(hex) {
+  const value = parseInt(hex.slice(1), 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(fgHex, bgHex) {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  const [bright, dark] = l1 >= l2 ? [l1, l2] : [l2, l1];
+  return (bright + 0.05) / (dark + 0.05);
+}
+
+function assertBadgeContrast(svg, label) {
+  const rectFills = [...svg.matchAll(/<rect[^>]*fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]);
+  const textFills = [...svg.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]);
+  assert.equal(rectFills.length, 2, `${label} expected 2 6-digit rect fills`);
+  assert.equal(textFills.length, 2, `${label} expected 2 text fills`);
+  const leftBg = rectFills[0];
+  const rightBg = rectFills[1];
+  const leftFg = textFills[0];
+  const rightFg = textFills[1];
+  assert.ok(contrastRatio(leftFg, leftBg) >= 4.5, `${label} left contrast below 4.5:1`);
+  assert.ok(contrastRatio(rightFg, rightBg) >= 4.5, `${label} right contrast below 4.5:1`);
+}
+
+test('renderBadgeSvg escapes XML entities, renders N/A neutral badge, meets WCAG AA contrast, and returns null for removed', () => {
   const xssSvg = renderBadgeSvg({
     domain: 'evil"<script>&\'.example',
     status: 'active',
@@ -849,27 +897,30 @@ test('renderBadgeSvg escapes XML entities, renders N/A neutral badge, handles gr
   assert.ok(xssSvg.includes('&quot;'));
   assert.ok(xssSvg.includes('&amp;'));
   assert.ok(xssSvg.includes('&#39;'));
-  assert.ok(xssSvg.includes('#4c9a6e'));
+  assert.ok(xssSvg.includes('#2d6a4f'));
   assert.ok(xssSvg.includes('96'));
   assert.ok(xssSvg.includes('A+'));
+  assertBadgeContrast(xssSvg, 'A+');
 
   const gradeColors = [
-    ['A', '#4c9a6e'],
-    ['B', '#4d88b8'],
-    ['C', '#b88935'],
-    ['D', '#c26a3b'],
-    ['F', '#b84a4a'],
+    ['A', '#2d6a4f'],
+    ['B', '#2c5d8a'],
+    ['C', '#d4a243'],
+    ['D', '#9c431b'],
+    ['F', '#963434'],
   ];
   for (const [grade, color] of gradeColors) {
     const svg = renderBadgeSvg({ domain: 'g.example', status: 'active', overall_score: 50, grade });
     assert.ok(svg.includes(color), `Expected color ${color} for grade ${grade}`);
+    assertBadgeContrast(svg, `grade ${grade}`);
   }
 
   for (const st of ['blocked_waf', 'blocked_robots', 'paywall', 'error', 'pending']) {
     const svg = renderBadgeSvg({ domain: 'na.example', status: st, overall_score: null, grade: null });
     assert.ok(svg);
     assert.ok(svg.includes('N/A'));
-    assert.ok(svg.includes('#6b6f78'));
+    assert.ok(svg.includes('#595d66'));
+    assertBadgeContrast(svg, `status ${st}`);
   }
 
   assert.equal(
@@ -1094,3 +1145,131 @@ test('worker.ts security filters, 410 removed routes, dynamic robots/sitemap, ad
     'https://score.ozanozdil.com/s/active.example?tab=ads&__locale=tr&__v=ver-42',
   );
 });
+
+test('runSiteScan persists hasPaywall when only sample_url hits paywall and writes matching mobile row', async () => {
+  const db = createMockD1();
+  const media = createMockR2();
+  const site = await upsertSite(db, {
+    domain: 'sample-paywall.example',
+    display_name: 'Sample Paywall',
+    category: 'news',
+    country: 'US',
+    homepage_url: 'https://sample-paywall.example/',
+    sample_url: 'https://sample-paywall.example/subscriber-story',
+  });
+
+  const engine = {
+    async probeHttp(url) {
+      return makeHttpProbe(url);
+    },
+    async scanPage(url, viewport) {
+      if (url.includes('subscriber-story')) {
+        return {
+          viewport,
+          targetUrl: url,
+          finalUrl: url,
+          httpStatus: 200,
+          outcome: 'paywall',
+          errorReason: null,
+          wafReason: null,
+          scanRegion: 'IST',
+          metrics: makeCleanMetrics(viewport, { hasPaywall: true }),
+          annotations: [],
+          screenshotBytes: null,
+          screenshotContentType: null,
+          durationMs: 200,
+        };
+      }
+      return makeOkPageProbe(url, viewport);
+    },
+    async renderOgPng() {
+      return new Uint8Array([137, 80, 78, 71, 4, 5, 6]);
+    },
+  };
+
+  const summary = await runSiteScan(site, {
+    db,
+    media,
+    engine,
+    scanGroupIdFactory: () => 'grp-pw',
+  });
+
+  assert.equal(summary.status, 'active');
+  assert.equal(summary.hasPaywall, true);
+  assert.equal(summary.hasSamplePage, false);
+
+  const saved = await getSiteByDomain(db, 'sample-paywall.example');
+  assert.equal(saved.has_paywall, 1);
+
+  const latest = await getLatestScansForSite(db, site.id);
+  const sampleRows = latest.filter((r) => r.page_kind === 'sample');
+  assert.equal(sampleRows.length, 2);
+  for (const row of sampleRows) {
+    assert.equal(row.scan_group_id, 'grp-pw');
+    assert.equal(row.outcome, 'paywall');
+    assert.equal(row.screenshot_key, null);
+  }
+});
+
+test('worker.ts hides unpublished calibration sites on /badge and /og and forwards POST body with duplex half', async () => {
+  const db = createMockD1();
+  const media = createMockR2();
+
+  const unpub = await upsertSite(db, {
+    domain: 'calibration.example',
+    display_name: 'Calibration',
+    category: 'tech',
+    country: 'TR',
+    homepage_url: 'https://calibration.example/',
+    is_published: 0,
+  });
+  await media.put('og/calibration.example-deadbeef1234.png', new Uint8Array([137, 80, 78, 71]), {
+    httpMetadata: { contentType: 'image/png' },
+  });
+  db.sqlite
+    .prepare(
+      `UPDATE sites SET status = 'active', overall_score = 90, grade = 'A', og_image_key = 'og/calibration.example-deadbeef1234.png' WHERE id = ?`,
+    )
+    .run(unpub.id);
+
+  let echoedBody = null;
+  const env = {
+    DB: db,
+    MEDIA: media,
+    BROWSER: { fetch },
+    ADMIN_API_KEY: 'secret-key',
+    ASSETS: {
+      async fetch(req) {
+        echoedBody = await req.text();
+        return new Response('ok', { status: 200 });
+      },
+    },
+  };
+
+  const unpubBadge = await handleRequest(
+    new Request('https://score.ozanozdil.com/badge/calibration.example.svg'),
+    env,
+  );
+  assert.equal(unpubBadge.status, 404);
+
+  const unpubOg = await handleRequest(
+    new Request('https://score.ozanozdil.com/og/calibration.example.png'),
+    env,
+  );
+  assert.equal(unpubOg.status, 404);
+
+  const postRes = await handleRequest(
+    new Request('https://score.ozanozdil.com/admin', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer secret-key',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'ping' }),
+    }),
+    env,
+  );
+  assert.equal(postRes.status, 200);
+  assert.equal(echoedBody, JSON.stringify({ action: 'ping' }));
+});
+
