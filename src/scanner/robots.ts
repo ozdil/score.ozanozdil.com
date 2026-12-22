@@ -86,8 +86,8 @@ export function isBlockedByRobotsTxt(
       continue;
     }
 
+    sawRuleInCurrentGroup = true;
     if (field === 'allow' || field === 'disallow') {
-      sawRuleInCurrentGroup = true;
       if (currentGroupMatchesBot && value !== '') {
         rules.push({ allow: field === 'allow', pattern: value });
       }

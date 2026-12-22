@@ -261,3 +261,31 @@ test('isBlockedByRobotsTxt handles grouped agents, wildcards, end anchors, tie-b
   assert.equal(isBlockedByRobotsTxt('User-agent: OzanScoreBot\nDisallow: /a$b', '/a$bc'), true);
   assert.equal(isBlockedByRobotsTxt('User-agent: OzanScoreBot\nDisallow: /a$b', '/ab'), false);
 });
+
+test('isBlockedByRobotsTxt terminates User-agent groups on Crawl-delay and Sitemap directives', () => {
+  const crawlDelaySeparated = [
+    'User-agent: OzanScoreBot',
+    'Crawl-delay: 10',
+    '',
+    'User-agent: SomeOtherBot',
+    'Disallow: /',
+  ].join('\n');
+  assert.equal(isBlockedByRobotsTxt(crawlDelaySeparated, '/'), false);
+
+  const sitemapSeparated = [
+    'User-agent: OzanScoreBot',
+    'Sitemap: https://example.com/sitemap.xml',
+    '',
+    'User-agent: SomeOtherBot',
+    'Disallow: /',
+  ].join('\n');
+  assert.equal(isBlockedByRobotsTxt(sitemapSeparated, '/'), false);
+
+  const sameGroupCrawlDelay = [
+    'User-agent: OzanScoreBot',
+    'Crawl-delay: 10',
+    'Disallow: /',
+  ].join('\n');
+  assert.equal(isBlockedByRobotsTxt(sameGroupCrawlDelay, '/'), true);
+});
+
