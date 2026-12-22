@@ -4,6 +4,9 @@
  *
  * Host lists stay intentionally specific (dedicated ad/tracker domains or
  * exact service subdomains) to avoid false positives on first-party content.
+ * `AD_DOMAINS` and `TRACKER_DOMAINS` are kept strictly DNS-suffix-disjoint so
+ * no host matches both lists; callers should still apply most-specific
+ * (longest suffix) matching when classifying URLs to prevent double-counting.
  */
 
 export const AD_DOMAINS: readonly string[] = [
@@ -104,7 +107,6 @@ export const AD_DOMAINS: readonly string[] = [
   'wordego.com',
   'membrana.media',
   'vidcrunch.com',
-  'ads.linkedin.com',
   'static.ads-twitter.com',
   'ads.yahoo.com',
 
@@ -246,10 +248,18 @@ export const CMP_SELECTORS: readonly string[] = [
   '.kvkk-banner',
   '[role="dialog"][aria-label*="cookie" i]',
   '[role="dialog"][aria-label*="consent" i]',
+  // CSS `i` only folds ASCII, so keep both lowercase `ç` and uppercase `Ç` variants.
   '[role="dialog"][aria-label*="çerez" i]',
+  '[role="dialog"][aria-label*="Çerez" i]',
   '[role="dialog"][aria-label*="kvkk" i]',
 ] as const;
 
+/**
+ * English consent-reject button/link keywords.
+ * Matching contract: normalize whitespace and compare using exact or word-boundary
+ * matching (not raw substring `includes`), and evaluate reject keywords BEFORE
+ * accept keywords so negative phrases never false-match accept lists.
+ */
 export const REJECT_KEYWORDS_EN: readonly string[] = [
   'reject all',
   'reject',
@@ -269,6 +279,13 @@ export const REJECT_KEYWORDS_EN: readonly string[] = [
   'opt out',
 ] as const;
 
+/**
+ * Turkish consent-reject button/link keywords.
+ * Matching contract: normalize candidate text with `toLocaleLowerCase('tr-TR')`
+ * (handles `İ`/`I`/`Ç` folding properly) and use exact or word-boundary matching.
+ * Ambiguous short tokens like `'ret'` are intentionally excluded so substring
+ * checks cannot false-match words like `ücretsiz` or `ziyaret`.
+ */
 export const REJECT_KEYWORDS_TR: readonly string[] = [
   'tümünü reddet',
   'hepsini reddet',
@@ -281,10 +298,15 @@ export const REJECT_KEYWORDS_TR: readonly string[] = [
   'yalnızca gerekli',
   'sadece gerekli',
   'kabul etmiyorum',
-  'ret',
   'vazgeç',
 ] as const;
 
+/**
+ * English consent-accept button/link keywords.
+ * WARNING: `'agree'` is a substring of `'disagree'`. Always use exact or
+ * word-boundary matching (excluding `'disagree'`), and check reject keywords
+ * before accept keywords.
+ */
 export const ACCEPT_KEYWORDS_EN: readonly string[] = [
   'accept all',
   'accept cookies',
@@ -298,6 +320,12 @@ export const ACCEPT_KEYWORDS_EN: readonly string[] = [
   'got it',
 ] as const;
 
+/**
+ * Turkish consent-accept button/link keywords.
+ * Matching contract: normalize candidate text with `toLocaleLowerCase('tr-TR')`,
+ * use exact or word-boundary matching, and evaluate `REJECT_KEYWORDS_TR` first
+ * (e.g. so `'kabul etmiyorum'` never matches `'kabul et'`).
+ */
 export const ACCEPT_KEYWORDS_TR: readonly string[] = [
   'tümünü kabul et',
   'hepsini kabul et',

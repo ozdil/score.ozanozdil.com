@@ -456,17 +456,32 @@ test('blocklists contain curated deduplicated global + TR domains, CMP selectors
     assert.ok(TRACKER_DOMAINS.includes(expectedTracker), `missing TRACKER_DOMAIN: ${expectedTracker}`);
   }
 
+  for (const adDomain of AD_DOMAINS) {
+    for (const trackerDomain of TRACKER_DOMAINS) {
+      assert.equal(
+        adDomain === trackerDomain ||
+          adDomain.endsWith(`.${trackerDomain}`) ||
+          trackerDomain.endsWith(`.${adDomain}`),
+        false,
+        `suffix overlap between AD_DOMAINS (${adDomain}) and TRACKER_DOMAINS (${trackerDomain})`,
+      );
+    }
+  }
+
   for (const selector of [
     '#onetrust-banner-sdk',
     '#CybotCookiebotDialog',
     '#didomi-host',
     '.qc-cmp2-container',
+    '[role="dialog"][aria-label*="çerez" i]',
+    '[role="dialog"][aria-label*="Çerez" i]',
   ]) {
     assert.ok(CMP_SELECTORS.includes(selector), `missing CMP_SELECTOR: ${selector}`);
   }
 
   assert.ok(REJECT_KEYWORDS_EN.includes('reject all'));
   assert.ok(REJECT_KEYWORDS_TR.includes('reddet'));
+  assert.ok(!REJECT_KEYWORDS_TR.includes('ret'));
   assert.ok(ACCEPT_KEYWORDS_EN.includes('accept all'));
   assert.ok(ACCEPT_KEYWORDS_TR.includes('kabul et'));
 
