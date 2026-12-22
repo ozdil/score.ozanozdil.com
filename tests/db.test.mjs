@@ -366,7 +366,50 @@ test('listLeaderboard, listUnmeasuredSites, and searchSites enforce visibility a
   assert.deepEqual(searchWildcard.map((s) => s.domain), ['literal_100%.test']);
 });
 
-test('markSiteRemoved opts out domain, clears keys/scores, cancels jobs, and blocks re-adds', async () => {
+test('searchSites prevents empty-canonical wildcard leaks and escapes %, _, and \\ literally', async () => {
+  const db = createMockD1();
+  await upsertSite(db, {
+    domain: 'alpha.example',
+    display_name: 'Alpha Site',
+    category: 'tech',
+    country: 'GL',
+    homepage_url: 'https://alpha.example/',
+  });
+  await upsertSite(db, {
+    domain: 'a_b.example',
+    display_name: 'A_B Literal',
+    category: 'tech',
+    country: 'GL',
+    homepage_url: 'https://a_b.example/',
+  });
+  await upsertSite(db, {
+    domain: 'axb.example',
+    display_name: 'AXB Decoy',
+    category: 'tech',
+    country: 'GL',
+    homepage_url: 'https://axb.example/',
+  });
+  await upsertSite(db, {
+    domain: 'slash.example',
+    display_name: 'Back\\Slash',
+    category: 'tech',
+    country: 'GL',
+    homepage_url: 'https://slash.example/',
+  });
+
+  assert.deepEqual(await searchSites(db, 'www.'), []);
+  assert.deepEqual(await searchSites(db, '.'), []);
+  assert.deepEqual(await searchSites(db, '...'), []);
+  assert.deepEqual(await searchSites(db, 'WWW.www.'), []);
+
+  const underscore = await searchSites(db, 'a_b');
+  assert.deepEqual(underscore.map((s) => s.domain), ['a_b.example']);
+
+  const backslash = await searchSites(db, '\\');
+  assert.deepEqual(backslash.map((s) => s.domain), ['slash.example']);
+});
+
+test('markSiteRemoved opts out domain, clears keys/scores/metrics/history, cancels jobs, and blocks re-adds', async () => {
   const db = createMockD1();
   const site = await upsertSite(db, {
     domain: 'remove-me.com',
@@ -400,6 +443,13 @@ test('markSiteRemoved opts out domain, clears keys/scores, cancels jobs, and blo
         target_url: 'https://remove-me.com/',
         http_status: 200,
         outcome: 'ok',
+        total_score: 54,
+        score_ads: 48,
+        score_security: 60,
+        score_perf: 55,
+        score_layout: 55,
+        metrics_json: '{"adCoverageRatio":0.2}',
+        annotations_json: '[{"x":1,"y":2,"w":3,"h":4,"kind":"ad","label_key":"ad"}]',
         screenshot_key: 'scans/remove-me.com/desktop.webp',
         scanned_at: '2026-12-20T00:00:00.000Z',
       },
@@ -409,11 +459,20 @@ test('markSiteRemoved opts out domain, clears keys/scores, cancels jobs, and blo
         target_url: 'https://remove-me.com/',
         http_status: 200,
         outcome: 'ok',
+        total_score: 56,
+        score_ads: 52,
+        score_security: 60,
+        score_perf: 55,
+        score_layout: 55,
+        metrics_json: '{"adCoverageRatio":0.15}',
+        annotations_json: '[{"x":2,"y":3,"w":4,"h":5,"kind":"sticky","label_key":"sticky"}]',
         screenshot_key: 'scans/remove-me.com/mobile.webp',
         scanned_at: '2026-12-20T00:00:00.000Z',
       },
     ],
   });
+
+  assert.equal((await getScoreHistory(db, site.id)).length, 1);
 
   const appeal = await createAppeal(db, {
     domain: 'www.remove-me.com',
@@ -466,7 +525,19 @@ test('markSiteRemoved opts out domain, clears keys/scores, cancels jobs, and blo
   assert.equal(after?.og_image_key, null);
 
   const scansAfter = await getLatestScansForSite(db, site.id);
-  assert.ok(scansAfter.every((s) => s.screenshot_key === null));
+  assert.equal(scansAfter.length, 2);
+  for (const scan of scansAfter) {
+    assert.equal(scan.screenshot_key, null);
+    assert.equal(scan.total_score, null);
+    assert.equal(scan.score_ads, null);
+    assert.equal(scan.score_security, null);
+    assert.equal(scan.score_perf, null);
+    assert.equal(scan.score_layout, null);
+    assert.equal(scan.metrics_json, '{}');
+    assert.equal(scan.annotations_json, '[]');
+  }
+
+  assert.deepEqual(await getScoreHistory(db, site.id), []);
 
   await assert.rejects(
     () =>
@@ -487,6 +558,62 @@ test('markSiteRemoved opts out domain, clears keys/scores, cancels jobs, and blo
     ip_hash: 'hash-3',
   });
   assert.equal(optedOutSuggestion.state, 'opted_out');
+});
+
+test('saveScanGroup guards INSERT INTO scans against concurrent markSiteRemoved', async () => {
+  const baseDb = createMockD1();
+  const site = await upsertSite(baseDb, {
+    domain: 'race.example',
+    display_name: 'Race Site',
+    category: 'news',
+    country: 'TR',
+    homepage_url: 'https://race.example/',
+  });
+
+  const racingDb = {
+    prepare: baseDb.prepare.bind(baseDb),
+    async batch(statements) {
+      await markSiteRemoved(baseDb, 'race.example', 'owner_request');
+      return baseDb.batch(statements);
+    },
+  };
+
+  const afterRace = await saveScanGroup(racingDb, {
+    siteId: site.id,
+    scanGroupId: 'grp-race',
+    scannedAt: '2026-12-22T10:00:00.000Z',
+    nextScanAt: '2026-12-29T10:00:00.000Z',
+    scoringVersion: '1.0.0',
+    ogImageKey: 'og/race.example-1.png',
+    status: 'active',
+    consecutiveFailures: 0,
+    sampleConsecutiveFailures: 0,
+    keepScore: false,
+    overallScore: 60,
+    grade: 'C',
+    scoreAds: 60,
+    scoreSecurity: 60,
+    scorePerf: 60,
+    scoreLayout: 60,
+    scans: [
+      {
+        page_kind: 'home',
+        viewport: 'desktop',
+        target_url: 'https://race.example/',
+        http_status: 200,
+        outcome: 'ok',
+        total_score: 60,
+        screenshot_key: 'scans/race.example/desktop.webp',
+        scanned_at: '2026-12-22T10:00:00.000Z',
+      },
+    ],
+  });
+
+  assert.equal(afterRace.status, 'removed');
+  assert.equal(afterRace.overall_score, null);
+  assert.equal(afterRace.og_image_key, null);
+  assert.deepEqual(await getLatestScansForSite(baseDb, site.id), []);
+  assert.deepEqual(await getScoreHistory(baseDb, site.id), []);
 });
 
 test('scan jobs, cron scheduling, suggestions, appeals, and getAdminStats work end-to-end', async () => {
@@ -553,7 +680,7 @@ test('scan jobs, cron scheduling, suggestions, appeals, and getAdminStats work e
     scoringVersion: '1.0.0',
     status: 'active',
     consecutiveFailures: 0,
-    sampleConsecutiveFailures: 0,
+    sampleConsecutiveFailures: 2,
     keepScore: false,
     overallScore: 90,
     grade: 'A',
@@ -638,6 +765,22 @@ test('scan jobs, cron scheduling, suggestions, appeals, and getAdminStats work e
   assert.equal(resolved?.admin_note, 'Re-scanned');
   assert.equal(resolved?.contact_email, null);
   assert.ok(resolved?.resolved_at);
+
+  const statsGrace = await getAdminStats(db);
+  assert.equal(statsGrace.sampleFailureAlerts, 0);
+
+  await saveScanGroup(db, {
+    siteId: s2.id,
+    scanGroupId: 'grp-s2-alert',
+    scannedAt: '2026-12-01T00:00:00.000Z',
+    nextScanAt: '2026-12-08T00:00:00.000Z',
+    scoringVersion: '1.0.0',
+    status: 'active',
+    consecutiveFailures: 0,
+    sampleConsecutiveFailures: 3,
+    keepScore: true,
+    scans: [],
+  });
 
   const stats = await getAdminStats(db);
   assert.equal(stats.totalSites, 4);

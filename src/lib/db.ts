@@ -1,3 +1,4 @@
+import { MAX_GRACE_FAILURES } from './grace.ts';
 import type {
   AdminStats,
   AppealRow,
@@ -242,10 +243,26 @@ export async function searchSites(
     return [];
   }
   const canonicalExact = normalizeDomainKey(trimmed);
-  const domainLike = `%${escapeLikePattern(canonicalExact)}%`;
   const nameLike = `%${escapeLikePattern(trimmed)}%`;
   const safeLimit = clampLimit(limit, 25, 100);
 
+  if (!canonicalExact) {
+    const sql = `
+      SELECT *
+      FROM sites
+      WHERE status != 'removed'
+        AND display_name LIKE ? ESCAPE '\\'
+      ORDER BY
+        CASE WHEN status IN ('active', 'stale') THEN 0 ELSE 1 END,
+        overall_score DESC,
+        domain ASC
+      LIMIT ?
+    `;
+    const result = await db.prepare(sql).bind(nameLike, safeLimit).all<SiteRow>();
+    return result.results;
+  }
+
+  const domainLike = `%${escapeLikePattern(canonicalExact)}%`;
   const sql = `
     SELECT *
     FROM sites
@@ -409,7 +426,16 @@ export async function saveScanGroup(
             annotations_json,
             screenshot_key,
             scanned_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          )
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE EXISTS (
+            SELECT 1 FROM sites
+            WHERE id = ? AND status != 'removed'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM opt_out_domains
+            WHERE domain = ?
+          )
           ON CONFLICT(scan_group_id, page_kind, viewport) DO UPDATE SET
             target_url = excluded.target_url,
             final_url = excluded.final_url,
@@ -450,6 +476,8 @@ export async function saveScanGroup(
           scan.annotations_json ?? null,
           scan.screenshot_key ?? null,
           scan.scanned_at,
+          result.siteId,
+          site.domain,
         ),
     );
   }
@@ -688,8 +716,22 @@ export async function markSiteRemoved(
         .bind(site.id),
       db
         .prepare(
-          'UPDATE scans SET screenshot_key = NULL WHERE site_id = ? AND screenshot_key IS NOT NULL',
+          `
+          UPDATE scans
+          SET screenshot_key = NULL,
+              total_score = NULL,
+              score_ads = NULL,
+              score_security = NULL,
+              score_perf = NULL,
+              score_layout = NULL,
+              metrics_json = '{}',
+              annotations_json = '[]'
+          WHERE site_id = ?
+        `,
         )
+        .bind(site.id),
+      db
+        .prepare('DELETE FROM score_history WHERE site_id = ?')
         .bind(site.id),
       db
         .prepare(
@@ -1082,8 +1124,9 @@ export async function getAdminStats(db: D1LikeDatabase): Promise<AdminStats> {
       .first<{ count: number }>(),
     db
       .prepare(
-        "SELECT COUNT(*) AS count FROM sites WHERE status != 'removed' AND sample_consecutive_failures > 0",
+        "SELECT COUNT(*) AS count FROM sites WHERE status != 'removed' AND sample_consecutive_failures > ?",
       )
+      .bind(MAX_GRACE_FAILURES)
       .first<{ count: number }>(),
   ]);
 
