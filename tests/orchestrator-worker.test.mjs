@@ -1319,6 +1319,12 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
           });
         }
+        if (u.pathname === '/s/removed.example') {
+          return new Response('<html>gone</html>', {
+            status: 410,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
         if (u.pathname === '/s/unmeasured.example') {
           return new Response('<html>unmeasured</html>', {
             status: 200,
@@ -1338,15 +1344,17 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
   };
 
   try {
-    // Trailing-slash /itiraz/ and /appeal/ include Turnstile CSP and are NEVER cached.
+    // Trailing-slash /itiraz/ and /appeal/ include Turnstile CSP, noindex/no-store, and are NEVER cached.
     for (const p of ['/itiraz/', '/appeal/']) {
       const r = await handleRequest(new Request(`https://score.ozanozdil.com${p}`), env);
       assert.equal(r.status, 200);
       assert.ok(r.headers.get('Content-Security-Policy')?.includes('https://challenges.cloudflare.com'));
+      assert.equal(r.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+      assert.equal(r.headers.get('Cache-Control'), 'no-store');
     }
     assert.equal(store.size, 0);
 
-    // /admin is never cached.
+    // /admin is never cached and forces noindex/no-store.
     const adminRes = await handleRequest(
       new Request('https://score.ozanozdil.com/admin', {
         headers: { Authorization: 'Bearer secret-key' },
@@ -1354,11 +1362,21 @@ test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches 
       env,
     );
     assert.equal(adminRes.status, 200);
+    assert.equal(adminRes.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    assert.equal(adminRes.headers.get('Cache-Control'), 'no-store');
     assert.equal(store.size, 0);
 
-    // Non-200 response is never cached.
+    // Non-200 HTML responses (404 / 410) are never cached and emit noindex, nofollow.
     const missRes = await handleRequest(new Request('https://score.ozanozdil.com/missing'), env);
     assert.equal(missRes.status, 404);
+    assert.equal(missRes.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    assert.equal(missRes.headers.get('Cache-Control'), 'no-store');
+    assert.equal(store.size, 0);
+
+    const goneRes = await handleRequest(new Request('https://score.ozanozdil.com/s/removed.example'), env);
+    assert.equal(goneRes.status, 410);
+    assert.equal(goneRes.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    assert.equal(goneRes.headers.get('Cache-Control'), 'no-store');
     assert.equal(store.size, 0);
 
     // Filtered queries (?cat=...) bypass caches.default (neither read nor poison bare /).

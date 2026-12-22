@@ -10,6 +10,7 @@ import {
   listUnmeasuredSites,
   getSiteByDomain,
   getLatestScansForSite,
+  getLatestValidScansForSite,
   getScoreHistory,
   searchSites,
   upsertSite,
@@ -275,6 +276,16 @@ test('saveScanGroup updates site, keeps idempotent score_history, and respects k
   assert.equal(latest[1].viewport, 'mobile');
   assert.equal(latest[1].scan_group_id, 'grp-1');
   assert.equal('rn' in latest[0], false);
+
+  const latestValid = await getLatestValidScansForSite(db, site.id);
+  assert.equal(latestValid.length, 2);
+  assert.equal(latestValid[0].viewport, 'desktop');
+  assert.equal(latestValid[0].scan_group_id, 'grp-1');
+  assert.equal(latestValid[0].outcome, 'ok');
+  assert.equal(latestValid[0].screenshot_key, 'scans/memurlar.net/grp-1-home-desktop.webp');
+  assert.equal(latestValid[1].viewport, 'mobile');
+  assert.equal(latestValid[1].scan_group_id, 'grp-1');
+  assert.equal('rn' in latestValid[0], false);
 });
 
 test('listLeaderboard, listUnmeasuredSites, and searchSites enforce visibility and escaping', async () => {

@@ -1,0 +1,66 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SayfaBasi from '../components/SayfaBasi.astro';
+import AppealForm from '../components/svelte/AppealForm.svelte';
+import { resolveLocale, t } from '../i18n/index.ts';
+import type { Locale } from '../lib/types.ts';
+
+export const prerender = false;
+
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const runtimeEnv = env as unknown as {
+  TURNSTILE_SITE_KEY?: string;
+  CONTACT_EMAIL?: string;
+};
+
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+const initialDomain = Astro.url.searchParams.get('domain') ?? '';
+const turnstileSiteKey = (runtimeEnv.TURNSTILE_SITE_KEY ?? '').trim();
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+---
+
+<BaseLayout
+  title={`${dict.appeal.title} — ${dict.meta.siteName}`}
+  description={dict.appeal.subtitle}
+  locale={locale}
+  currentPath="/itiraz"
+  noindex={true}
+  includeTurnstile={true}
+  maxWidthClass="max-w-4xl"
+  contactEmail={contactEmail}
+>
+  <section class="sayfa appeal-page">
+    <SayfaBasi
+      baslik={dict.appeal.title}
+      giris={dict.appeal.subtitle}
+      geri={{ href: '/', ad: dict.report.backToLeaderboard }}
+    />
+    <AppealForm
+      client:load
+      locale={locale}
+      initialDomain={initialDomain}
+      turnstileSiteKey={turnstileSiteKey}
+      contactEmail={contactEmail ?? ''}
+    />
+  </section>
+</BaseLayout>
+
+<style>
+  .appeal-page {
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+</style>

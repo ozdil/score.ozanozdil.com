@@ -1,0 +1,369 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ReportView from '../../components/svelte/ReportView.svelte';
+import BadgeEmbed from '../../components/svelte/BadgeEmbed.svelte';
+import { resolveLocale, t } from '../../i18n/index.ts';
+import {
+  getLatestValidScansForSite,
+  getScoreHistory,
+  getSiteByDomain,
+  normalizeDomainKey,
+} from '../../lib/db.ts';
+import { appealPath, formatUtcDateTime } from '../../lib/format.ts';
+import type { D1LikeDatabase, Locale, ScanRow } from '../../lib/types.ts';
+
+export const prerender = false;
+
+const runtimeEnv = env as unknown as {
+  DB: D1LikeDatabase;
+  SITE_URL?: string;
+  CONTACT_EMAIL?: string;
+};
+
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+const siteOrigin = (runtimeEnv.SITE_URL || Astro.site?.origin || 'https://score.ozanozdil.com')
+  .trim()
+  .replace(/\/+$/, '');
+
+const rawParam = Astro.params.domain ?? '';
+const canonical = normalizeDomainKey(rawParam);
+
+if (!canonical) {
+  Astro.response.status = 404;
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else if (rawParam !== canonical) {
+  return Astro.redirect(`/s/${encodeURIComponent(canonical)}${Astro.url.search}`, 301);
+}
+
+const site = canonical ? await getSiteByDomain(runtimeEnv.DB, canonical) : null;
+
+type ViewMode = 'not_found' | 'removed' | 'non_active' | 'scored';
+let viewMode: ViewMode = 'not_found';
+
+if (!site) {
+  viewMode = 'not_found';
+  Astro.response.status = 404;
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else if (site.status === 'removed') {
+  // Check removed BEFORE is_published because markSiteRemoved sets is_published = 0.
+  viewMode = 'removed';
+  Astro.response.status = 410;
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else if (site.is_published !== 1) {
+  viewMode = 'not_found';
+  Astro.response.status = 404;
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else if (site.status === 'active' || site.status === 'stale') {
+  viewMode = 'scored';
+} else {
+  viewMode = 'non_active';
+  Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
+}
+
+let validScans: ScanRow[] = [];
+let history: Awaited<ReturnType<typeof getScoreHistory>> = [];
+
+if (viewMode === 'scored' && site) {
+  const [rawValidScans, rawHistory] = await Promise.all([
+    getLatestValidScansForSite(runtimeEnv.DB, site.id),
+    getScoreHistory(runtimeEnv.DB, site.id, 52),
+  ]);
+  // Only expose sample page captures while the site actively retains a matching sample score.
+  validScans = rawValidScans.filter((row) => {
+    if (row.page_kind !== 'sample') return true;
+    if (site.has_sample_page !== 1) return false;
+    if (site.scoring_version && row.scoring_version !== site.scoring_version) return false;
+    return true;
+  });
+  history = rawHistory;
+}
+
+const isNoindex = viewMode !== 'scored';
+const ogImage =
+  viewMode === 'scored' && site?.og_image_key
+    ? `/og/${encodeURIComponent(site.domain)}.png`
+    : undefined;
+
+const pageTitle = (() => {
+  if (viewMode === 'not_found') return `${dict.report.nonActive.notFoundTitle} — ${dict.meta.siteName}`;
+  if (viewMode === 'removed' && site) return `${site.domain} — ${dict.report.nonActive.removedTitle}`;
+  if (site && viewMode === 'scored') {
+    const scorePart = site.overall_score !== null ? `${Math.round(site.overall_score * 10) / 10}` : '';
+    const gradePart = site.grade ? ` (${site.grade})` : '';
+    return `${site.display_name} — ${scorePart}${gradePart} | ${dict.meta.siteName}`;
+  }
+  if (site) return `${site.display_name} — ${dict.status[site.status]} | ${dict.meta.siteName}`;
+  return dict.meta.defaultTitle;
+})();
+
+const pageDescription = (() => {
+  if (viewMode === 'removed') return dict.report.nonActive.removedBody;
+  if (viewMode === 'not_found') return dict.report.nonActive.notFoundBody;
+  if (site && viewMode === 'scored') {
+    return `${site.display_name} (${site.domain}) — ${dict.meta.defaultDescription}`;
+  }
+  return dict.meta.defaultDescription;
+})();
+
+const nonActiveCopy = (() => {
+  if (!site) return { title: dict.report.nonActive.notFoundTitle, body: dict.report.nonActive.notFoundBody };
+  switch (site.status) {
+    case 'blocked_waf':
+      return { title: dict.report.nonActive.blockedWafTitle, body: dict.report.nonActive.blockedWafBody };
+    case 'blocked_robots':
+      return { title: dict.report.nonActive.blockedRobotsTitle, body: dict.report.nonActive.blockedRobotsBody };
+    case 'paywall':
+      return { title: dict.report.nonActive.paywallTitle, body: dict.report.nonActive.paywallBody };
+    case 'error':
+      return { title: dict.report.nonActive.errorTitle, body: dict.report.nonActive.errorBody };
+    case 'pending':
+    case 'paused':
+    default:
+      return { title: dict.report.nonActive.pendingTitle, body: dict.report.nonActive.pendingBody };
+  }
+})();
+
+const appealHref = site
+  ? `${appealPath(locale)}?domain=${encodeURIComponent(site.domain)}`
+  : appealPath(locale);
+const statusLabel = site ? dict.status[site.status] : '';
+const categoryLabel = site
+  ? ((dict.categories as Record<string, string>)[site.category] ?? site.category)
+  : '';
+const countryLabel = site
+  ? ((dict.countries as Record<string, string>)[site.country.toUpperCase()] ?? site.country)
+  : '';
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  locale={locale}
+  currentPath={canonical ? `/s/${encodeURIComponent(canonical)}` : Astro.url.pathname}
+  image={ogImage}
+  noindex={isNoindex}
+  maxWidthClass="max-w-5xl"
+  contactEmail={contactEmail}
+>
+  {viewMode === 'scored' && site ? (
+    <ReportView
+      client:load
+      site={site}
+      scans={validScans}
+      history={history}
+      locale={locale}
+      siteOrigin={siteOrigin}
+    />
+  ) : viewMode === 'removed' && site ? (
+    <section class="state-shell" aria-labelledby="state-title">
+      <a href="/" class="geri-baglanti state-back">← {dict.report.backToLeaderboard}</a>
+      <div class="state-card">
+        <p class="ust-satir">{dict.status.removed}</p>
+        <h1 id="state-title" class="sayfa-basligi state-title">{dict.report.nonActive.removedTitle}</h1>
+        <p class="state-domain">{site.domain}</p>
+        <p class="state-body">{dict.report.nonActive.removedBody}</p>
+        <div class="state-actions">
+          <a href="/" class="state-btn">{dict.report.backToLeaderboard}</a>
+          <a href={appealHref} class="state-link">{dict.report.appealLink}</a>
+        </div>
+      </div>
+    </section>
+  ) : viewMode === 'non_active' && site ? (
+    <section class="state-shell" aria-labelledby="state-title">
+      <a href="/" class="geri-baglanti state-back">← {dict.report.backToLeaderboard}</a>
+      <div class="state-card">
+        <p class="ust-satir">{categoryLabel} · {countryLabel} · {statusLabel}</p>
+        <h1 id="state-title" class="sayfa-basligi state-title">{site.display_name}</h1>
+        <p class="state-domain">{site.domain}</p>
+        <div class="state-notice" role="status">
+          <p class="state-notice-title">{nonActiveCopy.title}</p>
+          <p class="state-body">{nonActiveCopy.body}</p>
+        </div>
+
+        <dl class="state-meta">
+          <div>
+            <dt>{dict.admin.fields.status}</dt>
+            <dd>{statusLabel}</dd>
+          </div>
+          <div>
+            <dt>{dict.report.scannedAt}</dt>
+            <dd class="tabular-nums">{formatUtcDateTime(site.last_scanned_at)}</dd>
+          </div>
+          <div>
+            <dt>{dict.report.scanRegion}</dt>
+            <dd>{site.scan_region ?? '—'}</dd>
+          </div>
+        </dl>
+
+        <div class="state-actions">
+          <a href={appealHref} class="state-btn">{dict.report.appealLink}</a>
+        </div>
+      </div>
+
+      <BadgeEmbed client:idle domain={site.domain} siteOrigin={siteOrigin} locale={locale} />
+    </section>
+  ) : (
+    <section class="state-shell" aria-labelledby="state-title">
+      <a href="/" class="geri-baglanti state-back">← {dict.report.backToLeaderboard}</a>
+      <div class="state-card">
+        <p class="ust-satir">404</p>
+        <h1 id="state-title" class="sayfa-basligi state-title">{dict.report.nonActive.notFoundTitle}</h1>
+        {canonical && <p class="state-domain">{canonical}</p>}
+        <p class="state-body">{dict.report.nonActive.notFoundBody}</p>
+        <div class="state-actions">
+          <a href="/" class="state-btn">{dict.report.backToLeaderboard}</a>
+          <a href={appealHref} class="state-link">{dict.report.appealLink}</a>
+        </div>
+      </div>
+    </section>
+  )}
+</BaseLayout>
+
+<style>
+  .state-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding-block: var(--bosluk-sayfa-ust);
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+
+  .state-back {
+    align-self: flex-start;
+    font-size: 0.84rem;
+    color: var(--text-subtle);
+    text-decoration: none;
+  }
+
+  .state-back:hover {
+    color: var(--text-title);
+  }
+
+  .state-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.9rem;
+    background: var(--surface-bg);
+  }
+
+  .state-title {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .state-domain {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .state-notice {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--grade-na);
+    border-radius: 0.5rem;
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .state-notice-title {
+    margin: 0;
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--text-title);
+  }
+
+  .state-body {
+    margin: 0;
+    font-family: var(--font-prose);
+    font-size: 1rem;
+    line-height: 1.6;
+    color: var(--text-main);
+  }
+
+  .state-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem 2rem;
+    margin: 0.25rem 0 0;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .state-meta dt {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-subtle);
+  }
+
+  .state-meta dd {
+    margin: 0.15rem 0 0;
+    font-size: 0.84rem;
+    color: var(--text-title);
+  }
+
+  .state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    padding-top: 0.25rem;
+  }
+
+  .state-btn {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: max(var(--target-size, 24px), 38px);
+    padding: 0.45rem 0.95rem;
+    border: 1px solid var(--control-border);
+    border-radius: 0.5rem;
+    background: var(--canvas-bg);
+    color: var(--text-title);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .state-btn:hover {
+    border-color: var(--accent-color);
+    background: var(--accent-subtle);
+  }
+
+  .state-link {
+    font-size: 0.82rem;
+    color: var(--accent-color);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .state-btn:focus-visible,
+  .state-link:focus-visible,
+  .state-back:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+</style>

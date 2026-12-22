@@ -213,6 +213,37 @@ export async function getLatestScansForSite(
   return result.results;
 }
 
+/**
+ * Returns the latest valid (`outcome = 'ok'` with a numeric `total_score`) scan
+ * per `(page_kind, viewport)` so `stale`/`active` reports never mix transient
+ * failure rows with retained valid scores or screenshots.
+ */
+export async function getLatestValidScansForSite(
+  db: D1LikeDatabase,
+  siteId: number,
+): Promise<ScanRow[]> {
+  const sql = `
+    SELECT ${SCAN_COLUMNS}
+    FROM (
+      SELECT ${SCAN_COLUMNS},
+        ROW_NUMBER() OVER (
+          PARTITION BY page_kind, viewport
+          ORDER BY scanned_at DESC, id DESC
+        ) AS rn
+      FROM scans
+      WHERE site_id = ?
+        AND outcome = 'ok'
+        AND total_score IS NOT NULL
+    )
+    WHERE rn = 1
+    ORDER BY
+      CASE page_kind WHEN 'home' THEN 0 ELSE 1 END,
+      CASE viewport WHEN 'desktop' THEN 0 ELSE 1 END
+  `;
+  const result = await db.prepare(sql).bind(siteId).all<ScanRow>();
+  return result.results;
+}
+
 /** Returns the most recent `limit` score history points in chronological order (`scanned_at ASC`). */
 export async function getScoreHistory(
   db: D1LikeDatabase,

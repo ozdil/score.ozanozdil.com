@@ -209,6 +209,11 @@ function trimTrailingSlash(pLower: string): string {
   return pLower.length > 1 ? pLower.replace(/\/+$/, '') || '/' : pLower;
 }
 
+function isAppealPageRoute(pLower: string): boolean {
+  const trimmed = trimTrailingSlash(pLower);
+  return trimmed === '/itiraz' || trimmed === '/appeal';
+}
+
 function isTurnstileRoute(pLower: string): boolean {
   const trimmed = trimTrailingSlash(pLower);
   return trimmed === '/' || trimmed === '/itiraz' || trimmed === '/appeal';
@@ -527,9 +532,15 @@ export async function handleRequest(
 
     const headers = new Headers(upstream.headers);
     applyBaseSecurityHeaders(headers);
-    if (isAdminPage) {
+    const isAppealPage = isAppealPageRoute(pLower);
+    if (isAdminPage || isAppealPage) {
       headers.set('Cache-Control', 'no-store');
       headers.set('X-Robots-Tag', 'noindex, nofollow');
+    } else if (upstream.status === 404 || upstream.status === 410) {
+      headers.set('Cache-Control', 'no-store');
+      if (!headers.has('X-Robots-Tag')) {
+        headers.set('X-Robots-Tag', 'noindex, nofollow');
+      }
     }
 
     const contentType = (headers.get('Content-Type') ?? '').toLowerCase();

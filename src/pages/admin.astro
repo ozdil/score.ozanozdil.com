@@ -1,0 +1,73 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SayfaBasi from '../components/SayfaBasi.astro';
+import AdminConsole from '../components/svelte/AdminConsole.svelte';
+import { resolveLocale, t } from '../i18n/index.ts';
+import {
+  getAdminStats,
+  listAllSites,
+  listAppeals,
+  listRecentJobs,
+  listSuggestions,
+} from '../lib/db.ts';
+import type { D1LikeDatabase, Locale } from '../lib/types.ts';
+
+export const prerender = false;
+
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const runtimeEnv = env as unknown as {
+  DB: D1LikeDatabase;
+  CONTACT_EMAIL?: string;
+};
+
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+
+const [stats, sites, jobs, suggestions, appeals] = await Promise.all([
+  getAdminStats(runtimeEnv.DB),
+  listAllSites(runtimeEnv.DB, { limit: 1000 }),
+  listRecentJobs(runtimeEnv.DB, undefined, 200),
+  listSuggestions(runtimeEnv.DB, undefined, 300),
+  listAppeals(runtimeEnv.DB, undefined, 300),
+]);
+---
+
+<BaseLayout
+  title={`${dict.admin.title} — ${dict.meta.siteName}`}
+  description={dict.admin.subtitle}
+  locale={locale}
+  currentPath="/admin"
+  noindex={true}
+  maxWidthClass="max-w-6xl"
+  contactEmail={contactEmail}
+>
+  <section class="sayfa">
+    <SayfaBasi
+      baslik={dict.admin.title}
+      giris={dict.admin.subtitle}
+      geri={{ href: '/', ad: dict.report.backToLeaderboard }}
+    />
+    <AdminConsole
+      client:load
+      locale={locale}
+      initialStats={stats}
+      initialSites={sites}
+      initialJobs={jobs}
+      initialSuggestions={suggestions}
+      initialAppeals={appeals}
+    />
+  </section>
+</BaseLayout>

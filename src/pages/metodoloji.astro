@@ -1,0 +1,34 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import MethodologyView from '../components/MethodologyView.astro';
+import { resolveLocale, t } from '../i18n/index.ts';
+import type { Locale } from '../lib/types.ts';
+
+export const prerender = false;
+
+const runtimeEnv = env as unknown as { CONTACT_EMAIL?: string };
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+---
+
+<BaseLayout
+  title={`${dict.methodology.title} — ${dict.meta.siteName}`}
+  description={dict.methodology.subtitle}
+  locale={locale}
+  currentPath="/metodoloji"
+  maxWidthClass="max-w-5xl"
+  contactEmail={contactEmail}
+>
+  <MethodologyView locale={locale} />
+</BaseLayout>
