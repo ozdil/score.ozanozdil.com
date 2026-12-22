@@ -938,17 +938,42 @@ test('handleGuardedRoute validates and follows redirect hops, caps hops, records
   assert.deepEqual(ssrfMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
   assert.ok(ssrfState.mainFrameSsrfError instanceof SsrfBlockedError);
 
-  // Subresource 302 to loopback aborted WITHOUT setting mainFrameSsrfError
+  // Public non-document subresource fast-paths via continue() after assertSafePublicUrl
+  // to avoid Worker CPU exhaustion (Error 1102) on heavy news portals.
   const subState = { maxRedirects: 5, hopCounts: new Map(), mainFrameSsrfError: null };
-  const subMock = makeMockRoute('https://cdn.example/a.js', {
+  const subPublicMock = makeMockRoute('https://cdn.example/a.js', {
     resourceType: 'script',
     isNavigationRequest: false,
+  });
+  await handleGuardedRoute(subPublicMock.route, subState);
+  assert.deepEqual(subPublicMock.events, ['continue']);
+  assert.equal(subState.mainFrameSsrfError, null);
+
+  // Direct subresource SSRF aborted WITHOUT setting mainFrameSsrfError
+  const subDirectMock = makeMockRoute('http://127.0.0.1/evil.js', {
+    resourceType: 'script',
+    isNavigationRequest: false,
+  });
+  await handleGuardedRoute(subDirectMock.route, subState);
+  assert.deepEqual(subDirectMock.events, ['abort:blockedbyclient']);
+  assert.equal(subState.mainFrameSsrfError, null);
+
+  // Non-main-frame document (iframe) 302 to loopback aborted & disposed WITHOUT setting mainFrameSsrfError
+  const iframeState = {
+    maxRedirects: 5,
+    hopCounts: new Map(),
+    mainFrameSsrfError: null,
+    isMainFrameRequest: () => false,
+  };
+  const iframeMock = makeMockRoute('https://embed.example/frame', {
+    resourceType: 'document',
+    isNavigationRequest: true,
     status: 302,
     headers: { location: 'http://127.0.0.1/evil' },
   });
-  await handleGuardedRoute(subMock.route, subState);
-  assert.deepEqual(subMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
-  assert.equal(subState.mainFrameSsrfError, null);
+  await handleGuardedRoute(iframeMock.route, iframeState);
+  assert.deepEqual(iframeMock.events, ['fetch:maxRedirects=0', 'abort:blockedbyclient', 'dispose:302']);
+  assert.equal(iframeState.mainFrameSsrfError, null);
 
   // Valid 301 -> 301 (relative Location) -> 200 follows Location, disposes intermediates,
   // records final URL/status/headers, and fulfills ONLY the 200 response.

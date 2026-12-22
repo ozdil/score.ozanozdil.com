@@ -630,6 +630,13 @@ export async function handleGuardedRoute<
   }
 
   const resourceType = req.resourceType();
+  // Proxy only document/main-frame navigations through route.fetch to avoid
+  // exhausting Worker CPU (Error 1102) on heavy news portals with 200+ ad/media subresources.
+  if (!isMainFrame && resourceType !== 'document') {
+    await safeContinue(route);
+    return;
+  }
+
   const initialOrigin = getOrigin(reqUrl);
   let leftInitialOrigin = false;
   let currentUrl = reqUrl;

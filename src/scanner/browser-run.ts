@@ -211,13 +211,28 @@ async function checkHttpToHttpsRedirectViaContext(
           throw new SsrfBlockedError('Invalid redirect Location header');
         }
         currentUrl = assertSafePublicUrl(nextUrl).toString();
+        if (currentUrl.startsWith('https://')) {
+          return true;
+        }
         hops += 1;
         method = 'HEAD';
         retriedWithGet = false;
         continue;
       }
 
-      return currentUrl.startsWith('https://');
+      const finalResUrl = typeof res.url === 'function' ? res.url() : '';
+      if (currentUrl.startsWith('https://') || finalResUrl.startsWith('https://')) {
+        return true;
+      }
+      console.warn(
+        JSON.stringify({
+          event: 'http_upgrade_false',
+          target: currentUrl,
+          status,
+          resUrl: finalResUrl,
+        }),
+      );
+      return false;
     } finally {
       await res.dispose().catch(() => undefined);
     }
