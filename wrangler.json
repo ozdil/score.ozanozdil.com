@@ -1,75 +1,88 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "score-ozanozdil-com",
-	"main": "worker.ts",
-	"compatibility_date": "2026-12-17",
-	"compatibility_flags": ["nodejs_compat"],
-	"workers_dev": false,
-	"preview_urls": false,
-	"routes": [
-		{ "pattern": "score.ozanozdil.com/*", "zone_name": "ozanozdil.com" }
-	],
-	"assets": {
-		"directory": "./dist/client",
-		"binding": "ASSETS",
-		"html_handling": "drop-trailing-slash",
-		"not_found_handling": "404-page",
-		"run_worker_first": [
-			"/*",
-			"!/_astro/*",
-			"!/fonts/*",
-			"!/favicon*",
-			"!/icon-*.png",
-			"!/apple-touch-icon.png",
-			"!/site.webmanifest",
-			"!/.well-known/security.txt"
-		]
-	},
-	"ratelimits": [
-		{
-			"name": "API_SINIRI",
-			"namespace_id": "2001",
-			"simple": { "limit": 60, "period": 60 }
-		},
-		{
-			"name": "FORM_SINIRI",
-			"namespace_id": "2002",
-			"simple": { "limit": 5, "period": 60 }
-		}
-	],
-	"browser": {
-		"binding": "BROWSER"
-	},
-	"observability": {
-		"enabled": true,
-		"traces": {
-			"enabled": true,
-			"head_sampling_rate": 0.1
-		}
-	},
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "score-db",
-			"database_id": "00000000-0000-0000-0000-000000000000",
-			"migrations_dir": "migrations"
-		}
-	],
-	"r2_buckets": [
-		{
-			"binding": "MEDIA",
-			"bucket_name": "score-media"
-		}
-	],
-	"triggers": {
-		"crons": ["17 * * * *"]
-	},
-	"version_metadata": {
-		"binding": "CF_VERSION_METADATA"
-	},
-	"vars": {
-		"SITE_URL": "https://score.ozanozdil.com",
-		"TURNSTILE_SITE_KEY": "",
-		"CONTACT_EMAIL": "ozan@ozanozdil.com"
-	}
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "score-ozanozdil-com",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "score.ozanozdil.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/fonts/*",
+      "!/favicon*",
+      "!/icon-*.png",
+      "!/apple-touch-icon.png",
+      "!/site.webmanifest",
+      "!/.well-known/security.txt"
+    ]
+  },
+  "ratelimits": [
+    {
+      "name": "API_SINIRI",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "FORM_SINIRI",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ],
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "score-db",
+      "database_id": "a6162aac-eed4-44bd-90b6-8c4cea948e7c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "score-media"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 * * * *"
+    ]
+  },
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  },
+  "vars": {
+    "SITE_URL": "https://score.ozanozdil.com",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG8T6HKe0WUq0Uv7",
+    "CONTACT_EMAIL": "ozan@ozanozdil.com"
+  }
 }
