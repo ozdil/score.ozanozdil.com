@@ -1165,3 +1165,126 @@ export async function getAdminStats(db: D1LikeDatabase): Promise<AdminStats> {
     sampleFailureAlerts: Number(sampleAlertsRow?.count) || 0,
   };
 }
+
+export async function getSiteById(
+  db: D1LikeDatabase,
+  id: number,
+): Promise<SiteRow | null> {
+  return db
+    .prepare('SELECT * FROM sites WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<SiteRow>();
+}
+
+/** Lists all published `active` sites (no Top 100 filter or row cap) for `/sitemap.xml`. */
+export async function listPublishedActiveSites(
+  db: D1LikeDatabase,
+): Promise<Array<Pick<SiteRow, 'domain' | 'last_scanned_at'>>> {
+  const result = await db
+    .prepare(
+      `
+      SELECT domain, last_scanned_at
+      FROM sites
+      WHERE is_published = 1 AND status = 'active'
+      ORDER BY domain ASC
+    `,
+    )
+    .all<Pick<SiteRow, 'domain' | 'last_scanned_at'>>();
+  return result.results;
+}
+
+/** Returns distinct non-null screenshot R2 keys currently referenced by a site's scans. */
+export async function listSiteScreenshotKeys(
+  db: D1LikeDatabase,
+  siteId: number,
+): Promise<string[]> {
+  const result = await db
+    .prepare(
+      'SELECT DISTINCT screenshot_key FROM scans WHERE site_id = ? AND screenshot_key IS NOT NULL',
+    )
+    .bind(siteId)
+    .all<{ screenshot_key: string }>();
+  return result.results
+    .map((row) => row.screenshot_key)
+    .filter((key): key is string => typeof key === 'string' && key.length > 0);
+}
+
+/** Returns the latest valid `ok` `sample` scan per viewport for the given scoring version. */
+export async function getLastValidSampleScans(
+  db: D1LikeDatabase,
+  siteId: number,
+  scoringVersion: string,
+): Promise<
+  Array<
+    Pick<
+      ScanRow,
+      | 'viewport'
+      | 'total_score'
+      | 'score_ads'
+      | 'score_security'
+      | 'score_perf'
+      | 'score_layout'
+      | 'screenshot_key'
+    >
+  >
+> {
+  const sql = `
+    SELECT viewport, total_score, score_ads, score_security, score_perf, score_layout, screenshot_key
+    FROM (
+      SELECT viewport, total_score, score_ads, score_security, score_perf, score_layout, screenshot_key,
+        ROW_NUMBER() OVER (PARTITION BY viewport ORDER BY scanned_at DESC, id DESC) AS rn
+      FROM scans
+      WHERE site_id = ?
+        AND page_kind = 'sample'
+        AND outcome = 'ok'
+        AND scoring_version = ?
+        AND total_score IS NOT NULL
+    )
+    WHERE rn = 1
+  `;
+  const result = await db
+    .prepare(sql)
+    .bind(siteId, scoringVersion)
+    .all<
+      Pick<
+        ScanRow,
+        | 'viewport'
+        | 'total_score'
+        | 'score_ads'
+        | 'score_security'
+        | 'score_perf'
+        | 'score_layout'
+        | 'screenshot_key'
+      >
+    >();
+  return result.results;
+}
+
+export async function getMeta(
+  db: D1LikeDatabase,
+  key: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare('SELECT value FROM meta WHERE key = ? LIMIT 1')
+    .bind(key)
+    .first<{ value: string }>();
+  return row ? row.value : null;
+}
+
+export async function setMeta(
+  db: D1LikeDatabase,
+  key: string,
+  value: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `
+      INSERT INTO meta (key, value)
+      VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `,
+    )
+    .bind(key, value)
+    .run();
+}
+

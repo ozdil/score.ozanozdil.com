@@ -22,7 +22,6 @@
 			"!/icon-*.png",
 			"!/apple-touch-icon.png",
 			"!/site.webmanifest",
-			"!/robots.txt",
 			"!/.well-known/security.txt"
 		]
 	},
