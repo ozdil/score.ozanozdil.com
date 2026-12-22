@@ -188,36 +188,105 @@ function parseOptOutReason(raw: unknown): OptOutReason | null {
 async function deleteR2KeysBestEffort(
   media: R2LikeBucket | undefined,
   keys: string[],
-): Promise<void> {
-  if (!media || keys.length === 0) return;
-  await Promise.allSettled(keys.map((key) => media.delete(key)));
+): Promise<{ deleted: string[]; failed: string[] }> {
+  if (keys.length === 0) {
+    return { deleted: [], failed: [] };
+  }
+  if (!media) {
+    console.error(
+      JSON.stringify({
+        event: 'r2_delete_failed',
+        reason: 'missing_media_binding',
+        keys,
+      }),
+    );
+    return { deleted: [], failed: [...keys] };
+  }
+  const results = await Promise.allSettled(keys.map((key) => media.delete(key)));
+  const deleted: string[] = [];
+  const failed: string[] = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!;
+    const res = results[i]!;
+    if (res.status === 'fulfilled') {
+      deleted.push(key);
+    } else {
+      failed.push(key);
+      console.error(
+        JSON.stringify({
+          event: 'r2_delete_failed',
+          key,
+          error: res.reason instanceof Error ? res.reason.message : String(res.reason),
+        }),
+      );
+    }
+  }
+  return { deleted, failed };
 }
 
-function parseUpsertSitePayload(
+interface ParsedSitePayload {
+  domain: string;
+  homepage_url?: string;
+  display_name?: string;
+  category?: SiteCategory;
+  country?: string;
+  sample_url?: string | null;
+  is_published?: 0 | 1;
+  is_featured_top100?: 0 | 1;
+  status?: SiteStatus;
+  next_scan_at?: string | null;
+}
+
+function parseSitePayload(
   raw: unknown,
   requireDisplayName = false,
-): { ok: true; input: UpsertSiteInput } | { ok: false; error: string } {
+): { ok: true; fields: ParsedSitePayload } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, error: 'invalid_item' };
   }
   const body = raw as Record<string, unknown>;
 
-  const urlSource = body.homepage_url !== undefined ? body.homepage_url : body.url;
-  const validatedHome = validateSafeUrl(urlSource);
-  if ('error' in validatedHome) {
-    return { ok: false, error: validatedHome.error };
+  const hasUrlField = body.homepage_url !== undefined || body.url !== undefined;
+  let homepageUrl: string | undefined;
+  let urlDomain: string | undefined;
+  if (hasUrlField) {
+    const urlSource = body.homepage_url !== undefined ? body.homepage_url : body.url;
+    const validatedHome = validateSafeUrl(urlSource);
+    if ('error' in validatedHome) {
+      return { ok: false, error: validatedHome.error };
+    }
+    homepageUrl = validatedHome.url;
+    urlDomain = validatedHome.domain;
   }
 
+  let explicitDomain: string | undefined;
   if (body.domain !== undefined && body.domain !== null && body.domain !== '') {
     if (typeof body.domain !== 'string') {
       return { ok: false, error: 'invalid_domain' };
     }
-    if (normalizeDomainKey(body.domain) !== validatedHome.domain) {
-      return { ok: false, error: 'domain_mismatch' };
+    const normalizedDom = normalizeDomainKey(body.domain);
+    if (!normalizedDom) {
+      return { ok: false, error: 'invalid_domain' };
+    }
+    explicitDomain = normalizedDom;
+  }
+
+  if (urlDomain && explicitDomain && explicitDomain !== urlDomain) {
+    return { ok: false, error: 'domain_mismatch' };
+  }
+
+  const domain = urlDomain ?? explicitDomain;
+  if (!domain) {
+    return { ok: false, error: 'invalid_url' };
+  }
+  if (!urlDomain && explicitDomain) {
+    const check = validateSafeUrl(`https://${explicitDomain}/`);
+    if ('error' in check) {
+      return { ok: false, error: check.error };
     }
   }
 
-  let displayName = validatedHome.domain;
+  let displayName: string | undefined;
   if (body.display_name !== undefined && body.display_name !== null && body.display_name !== '') {
     if (typeof body.display_name !== 'string') {
       return { ok: false, error: 'invalid_display_name' };
@@ -231,7 +300,7 @@ function parseUpsertSitePayload(
     return { ok: false, error: 'invalid_display_name' };
   }
 
-  let category: SiteCategory = 'other';
+  let category: SiteCategory | undefined;
   if (body.category !== undefined && body.category !== null && body.category !== '') {
     if (
       typeof body.category !== 'string' ||
@@ -242,7 +311,7 @@ function parseUpsertSitePayload(
     category = body.category as SiteCategory;
   }
 
-  let country = 'GL';
+  let country: string | undefined;
   if (body.country !== undefined && body.country !== null && body.country !== '') {
     if (typeof body.country !== 'string' || !COUNTRY_CODE_RE.test(body.country.trim())) {
       return { ok: false, error: 'invalid_country' };
@@ -303,18 +372,55 @@ function parseUpsertSitePayload(
 
   return {
     ok: true,
-    input: {
-      domain: validatedHome.domain,
-      display_name: displayName,
-      category,
-      country,
-      homepage_url: validatedHome.url,
+    fields: {
+      domain,
+      ...(homepageUrl !== undefined ? { homepage_url: homepageUrl } : {}),
+      ...(displayName !== undefined ? { display_name: displayName } : {}),
+      ...(category !== undefined ? { category } : {}),
+      ...(country !== undefined ? { country } : {}),
       ...(sampleUrl !== undefined ? { sample_url: sampleUrl } : {}),
       ...(isPublished !== undefined ? { is_published: isPublished } : {}),
       ...(isFeatured !== undefined ? { is_featured_top100: isFeatured } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(nextScanAt !== undefined ? { next_scan_at: nextScanAt } : {}),
     },
+  };
+}
+
+function buildSiteUpdatePatch(fields: ParsedSitePayload): UpdateSitePatch {
+  const patch: UpdateSitePatch = {};
+  if (fields.display_name !== undefined) patch.display_name = fields.display_name;
+  if (fields.category !== undefined) patch.category = fields.category;
+  if (fields.country !== undefined) patch.country = fields.country;
+  if (fields.homepage_url !== undefined) patch.homepage_url = fields.homepage_url;
+  if (fields.sample_url !== undefined) patch.sample_url = fields.sample_url;
+  if (fields.is_published !== undefined) patch.is_published = fields.is_published;
+  if (fields.is_featured_top100 !== undefined) patch.is_featured_top100 = fields.is_featured_top100;
+  if (fields.status !== undefined) patch.status = fields.status;
+  if (fields.next_scan_at !== undefined) patch.next_scan_at = fields.next_scan_at;
+  return patch;
+}
+
+function buildNewSiteInput(
+  fields: ParsedSitePayload,
+  defaults: { category?: SiteCategory } = {},
+): UpsertSiteInput | null {
+  if (!fields.homepage_url) {
+    return null;
+  }
+  return {
+    domain: fields.domain,
+    display_name: fields.display_name ?? fields.domain,
+    category: fields.category ?? defaults.category ?? 'other',
+    country: fields.country ?? 'GL',
+    homepage_url: fields.homepage_url,
+    ...(fields.sample_url !== undefined ? { sample_url: fields.sample_url } : {}),
+    ...(fields.is_published !== undefined ? { is_published: fields.is_published } : {}),
+    ...(fields.is_featured_top100 !== undefined
+      ? { is_featured_top100: fields.is_featured_top100 }
+      : {}),
+    ...(fields.status !== undefined ? { status: fields.status } : {}),
+    ...(fields.next_scan_at !== undefined ? { next_scan_at: fields.next_scan_at } : {}),
   };
 }
 
@@ -366,23 +472,31 @@ async function handleCreateSite(request: Request, env: AdminApiEnv): Promise<Res
   const bodyRes = await readBodyOrError(request, ADMIN_MAX_BYTES);
   if (!bodyRes.ok) return bodyRes.response;
 
-  const parsed = parseUpsertSitePayload(bodyRes.body, false);
+  const parsed = parseSitePayload(bodyRes.body, false);
   if (!parsed.ok) {
     return adminJson({ error: parsed.error }, 400);
   }
 
-  if (await isOptedOut(env.DB, parsed.input.domain)) {
+  if (await isOptedOut(env.DB, parsed.fields.domain)) {
     return adminJson({ error: 'opted_out' }, 409);
   }
 
-  const existing = await getSiteByDomain(env.DB, parsed.input.domain);
+  const existing = await getSiteByDomain(env.DB, parsed.fields.domain);
   if (existing && existing.status === 'removed') {
     return adminJson({ error: 'opted_out' }, 409);
   }
 
   try {
-    const site = await upsertSite(env.DB, parsed.input);
-    return adminJson({ site }, existing ? 200 : 201);
+    if (existing) {
+      const site = await updateSiteById(env.DB, existing.id, buildSiteUpdatePatch(parsed.fields));
+      return adminJson({ site: site ?? existing }, 200);
+    }
+    const newInput = buildNewSiteInput(parsed.fields);
+    if (!newInput) {
+      return adminJson({ error: 'invalid_url' }, 400);
+    }
+    const site = await upsertSite(env.DB, newInput);
+    return adminJson({ site }, 201);
   } catch (err) {
     if (err instanceof OptedOutDomainError) {
       return adminJson({ error: 'opted_out' }, 409);
@@ -410,7 +524,7 @@ async function handleBulkSites(request: Request, env: AdminApiEnv): Promise<Resp
 
   for (let i = 0; i < rawSites.length; i += 1) {
     const item = rawSites[i];
-    const parsed = parseUpsertSitePayload(item, false);
+    const parsed = parseSitePayload(item, false);
     if (!parsed.ok) {
       const candidateUrl =
         item && typeof item === 'object' && !Array.isArray(item)
@@ -424,31 +538,37 @@ async function handleBulkSites(request: Request, env: AdminApiEnv): Promise<Resp
       continue;
     }
 
-    if (await isOptedOut(env.DB, parsed.input.domain)) {
-      skipped_opted_out.push(parsed.input.domain);
+    if (await isOptedOut(env.DB, parsed.fields.domain)) {
+      skipped_opted_out.push(parsed.fields.domain);
       continue;
     }
 
-    const existing = await getSiteByDomain(env.DB, parsed.input.domain);
+    const existing = await getSiteByDomain(env.DB, parsed.fields.domain);
     if (existing && existing.status === 'removed') {
-      skipped_opted_out.push(parsed.input.domain);
+      skipped_opted_out.push(parsed.fields.domain);
       continue;
     }
 
     try {
-      await upsertSite(env.DB, parsed.input);
       if (existing) {
-        updated.push(parsed.input.domain);
+        await updateSiteById(env.DB, existing.id, buildSiteUpdatePatch(parsed.fields));
+        updated.push(parsed.fields.domain);
       } else {
-        created.push(parsed.input.domain);
+        const newInput = buildNewSiteInput(parsed.fields);
+        if (!newInput) {
+          errors.push({ index: i, error: 'invalid_url' });
+          continue;
+        }
+        await upsertSite(env.DB, newInput);
+        created.push(parsed.fields.domain);
       }
     } catch (err) {
       if (err instanceof OptedOutDomainError) {
-        skipped_opted_out.push(parsed.input.domain);
+        skipped_opted_out.push(parsed.fields.domain);
       } else {
         errors.push({
           index: i,
-          url: parsed.input.homepage_url,
+          ...(parsed.fields.homepage_url ? { url: parsed.fields.homepage_url } : {}),
           error: 'db_error',
         });
       }
@@ -581,13 +701,14 @@ async function handleDeleteSite(id: number, env: AdminApiEnv): Promise<Response>
   if (!result.deleted) {
     return adminJson({ error: 'not_found' }, 404);
   }
-  await deleteR2KeysBestEffort(env.MEDIA, result.r2KeysToDelete);
+  const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, result.r2KeysToDelete);
   return adminJson(
     {
       deleted: true,
       id,
       domain: result.domain,
-      deleted_r2_keys: result.r2KeysToDelete,
+      deleted_r2_keys: r2Cleanup.deleted,
+      failed_r2_keys: r2Cleanup.failed,
     },
     200,
   );
@@ -678,14 +799,15 @@ async function handleRemoveSite(
   }
 
   const removed = await markSiteRemoved(env.DB, site.domain, reason, appealId);
-  await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
+  const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
 
   return adminJson(
     {
       removed: true,
       domain: removed.domain,
       site_id: removed.siteId,
-      deleted_r2_keys: removed.r2KeysToDelete,
+      deleted_r2_keys: r2Cleanup.deleted,
+      failed_r2_keys: r2Cleanup.failed,
     },
     200,
   );
@@ -709,6 +831,9 @@ async function handlePatchSuggestion(
   if (!suggestion) {
     return adminJson({ error: 'not_found' }, 404);
   }
+  if (suggestion.state !== 'pending') {
+    return adminJson({ error: 'already_reviewed', state: suggestion.state }, 409);
+  }
 
   if (action === 'reject') {
     const updated = await updateSuggestionState(env.DB, id, 'rejected');
@@ -727,15 +852,32 @@ async function handlePatchSuggestion(
     return adminJson({ error: 'opted_out' }, 409);
   }
 
-  const sitePayload = parseUpsertSitePayload(
+  const existing = await getSiteByDomain(env.DB, validated.domain);
+  if (existing && existing.status === 'removed') {
+    return adminJson({ error: 'opted_out' }, 409);
+  }
+  if (existing) {
+    try {
+      const job = await enqueueScanJob(env.DB, existing.id, 'admin');
+      const updated = await updateSuggestionState(env.DB, id, 'approved');
+      return adminJson({ suggestion: updated, site: existing, job, site_existed: true }, 200);
+    } catch (err) {
+      if (err instanceof OptedOutDomainError) {
+        return adminJson({ error: 'opted_out' }, 409);
+      }
+      throw err;
+    }
+  }
+
+  const sitePayload = parseSitePayload(
     {
       homepage_url: validated.url,
-      display_name: body.display_name ?? validated.domain,
-      category: body.category ?? suggestion.category_hint ?? 'other',
-      country: body.country ?? 'GL',
+      display_name: body.display_name,
+      category: body.category,
+      country: body.country,
       sample_url: body.sample_url,
-      is_published: body.is_published ?? 1,
-      is_featured_top100: body.is_featured_top100 ?? 1,
+      is_published: body.is_published,
+      is_featured_top100: body.is_featured_top100,
     },
     false,
   );
@@ -743,11 +885,18 @@ async function handlePatchSuggestion(
     return adminJson({ error: sitePayload.error }, 400);
   }
 
+  const newInput = buildNewSiteInput(sitePayload.fields, {
+    category: suggestion.category_hint ?? 'other',
+  });
+  if (!newInput) {
+    return adminJson({ error: 'invalid_url' }, 400);
+  }
+
   try {
-    const site = await upsertSite(env.DB, sitePayload.input);
+    const site = await upsertSite(env.DB, newInput);
     const job = await enqueueScanJob(env.DB, site.id, 'admin');
     const updated = await updateSuggestionState(env.DB, id, 'approved');
-    return adminJson({ suggestion: updated, site, job }, 200);
+    return adminJson({ suggestion: updated, site, job, site_existed: false }, 200);
   } catch (err) {
     if (err instanceof OptedOutDomainError) {
       return adminJson({ error: 'opted_out' }, 409);
@@ -800,7 +949,7 @@ async function handlePatchAppeal(
       return adminJson({ error: 'invalid_reason' }, 400);
     }
     const removed = await markSiteRemoved(env.DB, appeal.domain, reason, appeal.id);
-    await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
+    const r2Cleanup = await deleteR2KeysBestEffort(env.MEDIA, removed.r2KeysToDelete);
     // Always clear contact email upon permanent removal resolution.
     const updated = await resolveAppeal(env.DB, appeal.id, 'resolved', adminNote, true);
     return adminJson(
@@ -809,7 +958,8 @@ async function handlePatchAppeal(
         removed: true,
         domain: removed.domain,
         site_id: removed.siteId,
-        deleted_r2_keys: removed.r2KeysToDelete,
+        deleted_r2_keys: r2Cleanup.deleted,
+        failed_r2_keys: r2Cleanup.failed,
       },
       200,
     );

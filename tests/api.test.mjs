@@ -964,6 +964,11 @@ test('POST /api/admin/sites/:id/remove deletes R2 keys (best-effort), inserts op
   const body = await res.json();
   assert.equal(body.removed, true);
   assert.equal(body.domain, 'toremove.example');
+  assert.deepEqual(
+    body.deleted_r2_keys.sort(),
+    ['og/toremove.example-abc.png', 'scans/toremove.example/g1/home-mobile.webp'].sort(),
+  );
+  assert.deepEqual(body.failed_r2_keys, ['scans/toremove.example/g1/home-desktop.webp']);
 
   // Every key was attempted even though one threw
   assert.equal(media.deletedKeys.includes('og/toremove.example-abc.png'), true);
@@ -1201,3 +1206,184 @@ test('PATCH /api/admin/appeals/:id resolve_remove removes site, deletes R2, opts
   assert.equal(dismissRes.status, 200);
   assert.equal((await dismissRes.json()).appeal.state, 'dismissed');
 });
+
+test('regression: R2 delete failures report failed_r2_keys on DELETE and appeal resolve_remove', async () => {
+  const media = createMockR2({ failDeleteKey: 'og/fail-del.example-1.png' });
+  const env = makeEnv({ MEDIA: media });
+
+  const site1 = await upsertSite(env.DB, {
+    domain: 'fail-del.example',
+    display_name: 'Fail Del',
+    category: 'tech',
+    country: 'US',
+    homepage_url: 'https://fail-del.example/',
+  });
+  await media.put('og/fail-del.example-1.png', new Uint8Array([1]));
+  await media.put('scans/fail-del.example/g1/home-desktop.webp', new Uint8Array([2]));
+  env.DB.sqlite
+    .prepare(`UPDATE sites SET og_image_key = 'og/fail-del.example-1.png' WHERE id = ?`)
+    .run(site1.id);
+  env.DB.sqlite
+    .prepare(`INSERT INTO scans (site_id, scan_group_id, page_kind, viewport, target_url, outcome, screenshot_key, scanned_at) VALUES (?, 'g1', 'home', 'desktop', 'https://fail-del.example/', 'ok', 'scans/fail-del.example/g1/home-desktop.webp', '2026-12-22T00:00:00.000Z')`)
+    .run(site1.id);
+
+  const delRes = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/sites/${site1.id}`, {
+      method: 'DELETE',
+      headers: adminHeaders(),
+    }),
+    env,
+  );
+  assert.equal(delRes.status, 200);
+  const delBody = await delRes.json();
+  assert.deepEqual(delBody.deleted_r2_keys, ['scans/fail-del.example/g1/home-desktop.webp']);
+  assert.deepEqual(delBody.failed_r2_keys, ['og/fail-del.example-1.png']);
+
+  const media2 = createMockR2({ failDeleteKey: 'og/fail-appeal.example-1.png' });
+  const env2 = makeEnv({ MEDIA: media2 });
+  const site2 = await upsertSite(env2.DB, {
+    domain: 'fail-appeal.example',
+    display_name: 'Fail Appeal',
+    category: 'news',
+    country: 'TR',
+    homepage_url: 'https://fail-appeal.example/',
+  });
+  await media2.put('og/fail-appeal.example-1.png', new Uint8Array([1]));
+  await media2.put('scans/fail-appeal.example/g2/home-mobile.webp', new Uint8Array([2]));
+  env2.DB.sqlite
+    .prepare(`UPDATE sites SET og_image_key = 'og/fail-appeal.example-1.png' WHERE id = ?`)
+    .run(site2.id);
+  env2.DB.sqlite
+    .prepare(`INSERT INTO scans (site_id, scan_group_id, page_kind, viewport, target_url, outcome, screenshot_key, scanned_at) VALUES (?, 'g2', 'home', 'mobile', 'https://fail-appeal.example/', 'ok', 'scans/fail-appeal.example/g2/home-mobile.webp', '2026-12-22T00:00:00.000Z')`)
+    .run(site2.id);
+  const appeal = env2.DB.sqlite
+    .prepare(`INSERT INTO appeals (domain, kind, contact_email, message, ip_hash, state) VALUES ('fail-appeal.example', 'removal', 'a@fail-appeal.example', 'Remove our site please.', 'h1', 'open') RETURNING id`)
+    .get();
+
+  const resolveRes = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/appeals/${appeal.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'resolve_remove', reason: 'owner_request' }),
+    }),
+    env2,
+  );
+  assert.equal(resolveRes.status, 200);
+  const resolveBody = await resolveRes.json();
+  assert.deepEqual(resolveBody.deleted_r2_keys, ['scans/fail-appeal.example/g2/home-mobile.webp']);
+  assert.deepEqual(resolveBody.failed_r2_keys, ['og/fail-appeal.example-1.png']);
+  assert.equal(resolveBody.appeal.contact_email, null);
+});
+
+test('regression: partial POST/bulk preserve existing metadata and suggestions reject re-review or clobbering', async () => {
+  const env = makeEnv();
+
+  const curated = await upsertSite(env.DB, {
+    domain: 'curated.example',
+    display_name: 'Curated Newsroom',
+    category: 'news',
+    country: 'TR',
+    homepage_url: 'https://curated.example/tr/',
+    sample_url: 'https://curated.example/tr/sample',
+    is_published: 0,
+    is_featured_top100: 0,
+  });
+
+  // Partial POST /api/admin/sites (domain only + one field, omitting others)
+  const partialPost = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/sites`, {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        domain: 'www.curated.example',
+        category: 'media',
+      }),
+    }),
+    env,
+  );
+  assert.equal(partialPost.status, 200);
+  const afterPost = (await partialPost.json()).site;
+  assert.equal(afterPost.display_name, 'Curated Newsroom');
+  assert.equal(afterPost.category, 'media');
+  assert.equal(afterPost.country, 'TR');
+  assert.equal(afterPost.homepage_url, 'https://curated.example/tr/');
+  assert.equal(afterPost.sample_url, 'https://curated.example/tr/sample');
+  assert.equal(afterPost.is_published, 0);
+  assert.equal(afterPost.is_featured_top100, 0);
+
+  // Partial POST /api/admin/sites/bulk preserves all omitted fields
+  const partialBulk = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/sites/bulk`, {
+      method: 'POST',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        sites: [{ homepage_url: 'https://curated.example/tr/' }],
+      }),
+    }),
+    env,
+  );
+  assert.equal(partialBulk.status, 200);
+  const bulkBody = await partialBulk.json();
+  assert.deepEqual(bulkBody.updated, ['curated.example']);
+  const afterBulk = await getSiteByDomain(env.DB, 'curated.example');
+  assert.equal(afterBulk.display_name, 'Curated Newsroom');
+  assert.equal(afterBulk.category, 'media');
+  assert.equal(afterBulk.country, 'TR');
+  assert.equal(afterBulk.sample_url, 'https://curated.example/tr/sample');
+  assert.equal(afterBulk.is_published, 0);
+  assert.equal(afterBulk.is_featured_top100, 0);
+
+  // Approving a pending suggestion for an existing site does not clobber metadata
+  const existingSug = env.DB.sqlite
+    .prepare(`INSERT INTO suggestions (url, domain, category_hint, ip_hash, state) VALUES ('https://curated.example/', 'curated.example', 'other', 'h1', 'pending') RETURNING id`)
+    .get();
+  const approveExisting = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/suggestions/${existingSug.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'approve', display_name: 'Wrong Name', country: 'US', is_published: 1 }),
+    }),
+    env,
+  );
+  assert.equal(approveExisting.status, 200);
+  const approveBody = await approveExisting.json();
+  assert.equal(approveBody.site_existed, true);
+  assert.equal(approveBody.suggestion.state, 'approved');
+  assert.equal(approveBody.job.site_id, curated.id);
+  const afterSug = await getSiteByDomain(env.DB, 'curated.example');
+  assert.equal(afterSug.display_name, 'Curated Newsroom');
+  assert.equal(afterSug.category, 'media');
+  assert.equal(afterSug.country, 'TR');
+  assert.equal(afterSug.is_published, 0);
+  assert.equal(afterSug.is_featured_top100, 0);
+
+  // Re-reviewing an already-reviewed suggestion returns 409 already_reviewed
+  const reReview = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/suggestions/${existingSug.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'reject' }),
+    }),
+    env,
+  );
+  assert.equal(reReview.status, 409);
+  const reReviewBody = await reReview.json();
+  assert.equal(reReviewBody.error, 'already_reviewed');
+  assert.equal(reReviewBody.state, 'approved');
+
+  // Non-pending suggestion (rejected) also returns 409
+  const rejSug = env.DB.sqlite
+    .prepare(`INSERT INTO suggestions (url, domain, ip_hash, state) VALUES ('https://rej2.example/', 'rej2.example', 'h2', 'rejected') RETURNING id`)
+    .get();
+  const reApprove = await handleRequest(
+    new Request(`${ORIGIN}/api/admin/suggestions/${rejSug.id}`, {
+      method: 'PATCH',
+      headers: adminHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'approve' }),
+    }),
+    env,
+  );
+  assert.equal(reApprove.status, 409);
+  assert.equal((await reApprove.json()).error, 'already_reviewed');
+});
+
