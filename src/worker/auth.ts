@@ -37,6 +37,7 @@ interface JwtPayload {
 }
 
 const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
+const JWKS_REFETCH_COOLDOWN_MS = 30_000;
 const FETCH_TIMEOUT_MS = 5000;
 const HOSTNAME_RE =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -44,7 +45,10 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-const jwksCache = new Map<string, { keys: JwkKey[]; expiresAt: number }>();
+const jwksCache = new Map<
+  string,
+  { keys: JwkKey[]; expiresAt: number; lastFetchAttemptAt: number }
+>();
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -188,15 +192,30 @@ async function resolveSigningKey(
 
   const now = Date.now();
   const cached = jwksCache.get(teamDomain);
-  if (cached && cached.expiresAt > now) {
+  const isFresh = Boolean(cached && cached.expiresAt > now);
+  if (isFresh && cached) {
     const hit = findMatchingJwk(cached.keys, kid);
     if (hit) return hit;
   }
+  if (cached && now - cached.lastFetchAttemptAt < JWKS_REFETCH_COOLDOWN_MS) {
+    return null;
+  }
 
-  // Refresh once on cache miss, expiry, or unknown kid (handles key rotation).
+  // Record attempt time before awaiting so concurrent or failing refreshes respect cooldown,
+  // while preserving unexpired keys for valid tokens during key rotation or outages.
+  jwksCache.set(teamDomain, {
+    keys: isFresh && cached ? cached.keys : [],
+    expiresAt: isFresh && cached ? cached.expiresAt : 0,
+    lastFetchAttemptAt: now,
+  });
+
   const freshKeys = await fetchJwks(teamDomain, fetch);
   if (!freshKeys) return null;
-  jwksCache.set(teamDomain, { keys: freshKeys, expiresAt: now + JWKS_CACHE_TTL_MS });
+  jwksCache.set(teamDomain, {
+    keys: freshKeys,
+    expiresAt: now + JWKS_CACHE_TTL_MS,
+    lastFetchAttemptAt: now,
+  });
   return findMatchingJwk(freshKeys, kid);
 }
 

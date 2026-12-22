@@ -58,7 +58,8 @@ export function satirIciBetikler(hamKaynak, dosya = '') {
     const govde = kaynak.slice(j + 1, son);
     i = son + 9;
     if (!/^\s/.test(nitelik) && nitelik !== '') continue;
-    if (!/\bis:inline\b/.test(nitelik) || CALISMAYAN.test(nitelik)) continue;
+    if (!/\bis:inline\b/.test(nitelik) || /\bsrc\s*=/.test(nitelik) || CALISMAYAN.test(nitelik)) continue;
+    if (!govde.trim()) continue;
     const degisken = nitelik.replace(/\{\.\.\.\{\s*blocking:\s*'render'\s*\}\s*\}/g, '');
     if (/[{}]/.test(degisken)) {
       hatalar.push(`${dosya}: dynamic attribute in inline script (${nitelik.trim()})`);

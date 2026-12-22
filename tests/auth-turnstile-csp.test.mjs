@@ -4,6 +4,7 @@ import test from 'node:test';
 import { verifyAdminRequest } from '../src/worker/auth.ts';
 import { verifyTurnstileToken, hashIpAddress } from '../src/worker/turnstile.ts';
 import { yeniNonce, cspBasligi } from '../src/worker/csp.ts';
+import { satirIciBetikler } from '../scripts/csp-ozetleri.mjs';
 
 const TEAM_DOMAIN = 'ozdil.cloudflareaccess.com';
 const AUD = 'test-access-aud-12345';
@@ -431,4 +432,119 @@ test('yeniNonce and cspBasligi: strict CSP without unsafe-inline and opt-in Turn
   assert.ok(withTs.get('script-src')?.includes('https://challenges.cloudflare.com'));
   assert.ok(withTs.get('frame-src')?.includes('https://challenges.cloudflare.com'));
   assert.ok(withTs.get('connect-src')?.includes('https://challenges.cloudflare.com'));
+});
+
+test('hashIpAddress: throws on empty or whitespace salt', async () => {
+  await assert.rejects(() => hashIpAddress('203.0.113.42', ''), /IP hash salt must be non-empty/);
+  await assert.rejects(
+    () => hashIpAddress('203.0.113.42', '   '),
+    /IP hash salt must be non-empty/,
+  );
+  await assert.rejects(() => hashIpAddress(null, ''), /IP hash salt must be non-empty/);
+});
+
+test('verifyAdminRequest: throttles outbound JWKS refreshes per domain on unknown kid and failures', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalNow = Date.now;
+  let fakeNow = originalNow();
+  Date.now = () => fakeNow;
+
+  try {
+    const unknownDomain = 'cooldown-unknown.cloudflareaccess.com';
+    const failDomain = 'cooldown-fail.cloudflareaccess.com';
+    let rotated = false;
+    let unknownCalls = 0;
+    let failCalls = 0;
+
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target.includes(unknownDomain)) {
+        unknownCalls++;
+        const keys = rotated ? [publicJwk, { ...publicJwk, kid: 'rotated-kid' }] : [publicJwk];
+        return new Response(JSON.stringify({ keys }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (target.includes(failDomain)) {
+        failCalls++;
+        return new Response('unavailable', { status: 503 });
+      }
+      throw new Error(`unexpected fetch: ${target}`);
+    };
+
+    const rotatedJwt = await signJwt(
+      basePayload({ iss: `https://${unknownDomain}` }),
+      { kid: 'rotated-kid' },
+    );
+    const makeReq = (jwt) =>
+      new Request('https://score.ozanozdil.com/api/admin', {
+        headers: { 'Cf-Access-Jwt-Assertion': jwt },
+      });
+
+    // First unknown kid fetches JWKS once.
+    assert.deepEqual(
+      await verifyAdminRequest(makeReq(rotatedJwt), {
+        ACCESS_TEAM_DOMAIN: unknownDomain,
+        ACCESS_AUD: AUD,
+      }),
+      { ok: false, status: 403 },
+    );
+    assert.equal(unknownCalls, 1);
+
+    // Repeated unknown kid within 30s cooldown does not refetch.
+    assert.deepEqual(
+      await verifyAdminRequest(makeReq(rotatedJwt), {
+        ACCESS_TEAM_DOMAIN: unknownDomain,
+        ACCESS_AUD: AUD,
+      }),
+      { ok: false, status: 403 },
+    );
+    assert.equal(unknownCalls, 1);
+
+    // After 30s cooldown elapses, JWKS refreshes and picks up rotated kid.
+    rotated = true;
+    fakeNow += 31_000;
+    assert.deepEqual(
+      await verifyAdminRequest(makeReq(rotatedJwt), {
+        ACCESS_TEAM_DOMAIN: unknownDomain,
+        ACCESS_AUD: AUD,
+      }),
+      { ok: true, via: 'access', email: 'ozan@ozanozdil.com' },
+    );
+    assert.equal(unknownCalls, 2);
+
+    // Failed fetch also honors the 30s cooldown.
+    const failJwt = await signJwt(basePayload({ iss: `https://${failDomain}` }));
+    assert.deepEqual(
+      await verifyAdminRequest(makeReq(failJwt), {
+        ACCESS_TEAM_DOMAIN: failDomain,
+        ACCESS_AUD: AUD,
+      }),
+      { ok: false, status: 403 },
+    );
+    assert.deepEqual(
+      await verifyAdminRequest(makeReq(failJwt), {
+        ACCESS_TEAM_DOMAIN: failDomain,
+        ACCESS_AUD: AUD,
+      }),
+      { ok: false, status: 403 },
+    );
+    assert.equal(failCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalNow;
+  }
+});
+
+test('satirIciBetikler: skips external src scripts and empty inline script bodies', () => {
+  const source = [
+    '<script is:inline src="/vendor/widget.js"></script>',
+    '<script is:inline>   \n\t  </script>',
+    '<script is:inline></script>',
+    '<script is:inline>console.log("ok");</script>',
+  ].join('\n');
+  const result = satirIciBetikler(source, 'test.astro');
+  assert.deepEqual(result.hatalar, []);
+  assert.deepEqual(result.betikler, ['console.log("ok");']);
 });

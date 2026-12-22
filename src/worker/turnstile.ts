@@ -46,6 +46,9 @@ export async function verifyTurnstileToken(
 }
 
 export async function hashIpAddress(ip: string | null, salt: string): Promise<string> {
+  if (!salt || !salt.trim()) {
+    throw new Error('IP hash salt must be non-empty');
+  }
   if (!ip || !ip.trim()) {
     return 'unknown';
   }
