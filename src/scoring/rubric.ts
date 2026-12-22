@@ -17,7 +17,7 @@ export type {
   ViewportKind,
 } from './types.ts';
 
-export const SCORING_VERSION = '1.0.0' as const;
+export const SCORING_VERSION = '1.1.0' as const;
 
 export const WEIGHTS: Readonly<Record<ScoreCategory, number>> = {
   ads: 0.4,
@@ -184,8 +184,16 @@ function scoreAds(metrics: RawPageMetrics, penalties: PenaltyItem[]): number {
   // Isolated KVKK/GDPR cookie banner rule (never double-counted in coverage/interstitial).
   const cookie = metrics.cookieBanner;
   if (cookie.present) {
+    const isZeroTrackingNotice =
+      cookie.hasCloseButton === true &&
+      cookie.blocksScroll !== true &&
+      (cookie.coverageRatio ?? 0) <= 0.3 &&
+      metrics.trackerDomainCount === 0 &&
+      metrics.preConsentCookieCount === 0 &&
+      metrics.adScriptCount === 0 &&
+      metrics.adIframeCount === 0;
     let cookiePenalty = 0;
-    if (cookie.isBlockingOrOversized || !cookie.hasRejectButton) {
+    if ((cookie.isBlockingOrOversized || !cookie.hasRejectButton) && !isZeroTrackingNotice) {
       cookiePenalty = PENALTY_CAPS.ads.cookie_banner;
     } else if (cookie.coverageRatio === undefined) {
       cookiePenalty = 1;

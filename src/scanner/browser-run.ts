@@ -523,6 +523,14 @@ export function createBrowserRunEngine(
         const adArea = computeUnionArea(adUnionRects, vpSize);
         const contentToAdRatio = adArea > 0 ? round2(dom.readableContentArea / adArea) : null;
 
+        const cookies = await context.cookies();
+        const adScriptCount = Math.max(networkMetrics.networkAdScriptCount, dom.inlineAdScriptCount);
+        const isZeroTrackingSite =
+          networkMetrics.trackerDomains.length === 0 &&
+          cookies.length === 0 &&
+          adScriptCount === 0 &&
+          dom.adIframeCount === 0;
+
         const cookieAreaRatio = dom.cookieBanner.present
           ? computeUnionCoverageRatio(dom.cookieBanner.rects, vpSize)
           : 0;
@@ -534,6 +542,7 @@ export function createBrowserRunEngine(
               rejectProminenceOk: dom.cookieBanner.rejectProminenceOk,
               hasCloseButton: dom.cookieBanner.hasCloseButton,
               blocksScroll: dom.cookieBanner.blocksScroll,
+              isZeroTrackingSite,
             })
           : null;
 
@@ -546,7 +555,6 @@ export function createBrowserRunEngine(
           hasLoginForm: dom.paywall.hasLoginForm,
         });
 
-        const cookies = await context.cookies();
         let redirectsHttpToHttps =
           httpProbe.redirectsHttpToHttps || (targetUrl.startsWith('http://') && pageIsHttps);
         if (!redirectsHttpToHttps && pageIsHttps) {
@@ -564,13 +572,15 @@ export function createBrowserRunEngine(
           hasInterstitial: dom.interstitialRects.length > 0,
           hasSideGutters: sideGutters.length > 0,
           adIframeCount: dom.adIframeCount,
-          adScriptCount: Math.max(networkMetrics.networkAdScriptCount, dom.inlineAdScriptCount),
+          adScriptCount,
           cookieBanner: dom.cookieBanner.present
             ? {
                 present: true,
                 hasRejectButton: dom.cookieBanner.hasRejectButton,
                 isBlockingOrOversized: cookieClass?.isDarkPattern ?? false,
                 coverageRatio: cookieAreaRatio,
+                hasCloseButton: dom.cookieBanner.hasCloseButton,
+                blocksScroll: dom.cookieBanner.blocksScroll,
               }
             : {
                 present: false,

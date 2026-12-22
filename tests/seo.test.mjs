@@ -245,7 +245,7 @@ test('llms.txt and llms-full.txt helpers include rubric rules and public site re
   assert.ok(llms.includes('https://totaldrop.app'));
 
   const full = buildLlmsFullTxt('https://score.ozanozdil.com', [active], [waf]);
-  assert.ok(full.includes('Penalty Caps (Rubric v1.0.0)'));
+  assert.ok(full.includes('Penalty Caps (Rubric v1.1.0)'));
   assert.ok(full.includes('User-agent: OzanScoreBot'));
   assert.ok(full.includes('/badge/ozanozdil.com.svg'));
   assert.ok(full.includes('/og/ozanozdil.com.png'));

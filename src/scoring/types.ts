@@ -46,6 +46,10 @@ export interface CookieBannerMetrics {
    * Used only to differentiate 0 vs 1 vs 2 pt deductions on compliant banners.
    */
   coverageRatio?: number;
+  /** Whether a visible close/dismiss button exists on the banner. */
+  hasCloseButton?: boolean;
+  /** Whether the banner locks page scroll (`overflow: hidden` on html/body). */
+  blocksScroll?: boolean;
 }
 
 /**

@@ -333,6 +333,56 @@ test('classifyCookieBanner scores compliant Reject banners 0..2 and dark pattern
   });
   assert.equal(asymmetric.isDarkPattern, true);
   assert.equal(asymmetric.penalty, 12);
+
+  const infoCompact = classifyCookieBanner({
+    text: 'Bu site yalnızca zorunlu depolama kullanır.',
+    areaRatio: 0.046,
+    hasRejectButton: false,
+    rejectProminenceOk: false,
+    hasCloseButton: true,
+    blocksScroll: false,
+    isZeroTrackingSite: true,
+  });
+  assert.equal(infoCompact.isDarkPattern, false);
+  assert.equal(infoCompact.penalty, 0);
+  assert.equal(infoCompact.reason, 'informational_compact');
+
+  const infoSmall = classifyCookieBanner({
+    text: 'Bu site yalnızca zorunlu depolama kullanır.',
+    areaRatio: 0.083,
+    hasRejectButton: false,
+    rejectProminenceOk: false,
+    hasCloseButton: true,
+    blocksScroll: false,
+    isZeroTrackingSite: true,
+  });
+  assert.equal(infoSmall.isDarkPattern, false);
+  assert.equal(infoSmall.penalty, 1);
+  assert.equal(infoSmall.reason, 'informational_small');
+
+  const infoNoClose = classifyCookieBanner({
+    text: 'Bu site yalnızca zorunlu depolama kullanır.',
+    areaRatio: 0.046,
+    hasRejectButton: false,
+    rejectProminenceOk: false,
+    hasCloseButton: false,
+    blocksScroll: false,
+    isZeroTrackingSite: true,
+  });
+  assert.equal(infoNoClose.isDarkPattern, true);
+  assert.equal(infoNoClose.penalty, 12);
+
+  const trackingWithClose = classifyCookieBanner({
+    text: 'Bu site reklam çerezi kullanır.',
+    areaRatio: 0.046,
+    hasRejectButton: false,
+    rejectProminenceOk: false,
+    hasCloseButton: true,
+    blocksScroll: false,
+    isZeroTrackingSite: false,
+  });
+  assert.equal(trackingWithClose.isDarkPattern, true);
+  assert.equal(trackingWithClose.penalty, 12);
 });
 
 // ---------------------------------------------------------------------------

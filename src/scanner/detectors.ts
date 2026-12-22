@@ -43,6 +43,8 @@ export interface CookieBannerInput {
   rejectProminenceOk: boolean;
   hasCloseButton: boolean;
   blocksScroll: boolean;
+  /** True only when 0 trackers, 0 pre-consent cookies, 0 ad scripts, and 0 ad iframes were observed. */
+  isZeroTrackingSite?: boolean;
 }
 
 export interface CookieBannerClassification {
@@ -335,8 +337,10 @@ export function detectPaywallOrLoginWall(
 /**
  * Evaluates a cookie/consent banner in isolation (strictly excluded from ad union).
  * Thresholds mirror `src/scoring/rubric.ts` (`cookie_banner`):
- * - Compliant with equal-prominence Reject button: `0` (<= 5%), `1` (<= 12%), `2` (<= 30%).
- * - Scroll-blocked, missing Reject, asymmetric Reject, or oversized (> 30%): `12`.
+ * - Compliant with equal-prominence Reject button (or non-blocking dismissible notice on a
+ *   zero-tracker, zero-pre-consent-cookie, zero-ad page): `0` (<= 5%), `1` (<= 12%), `2` (<= 30%).
+ * - Scroll-blocked, missing Reject (when tracking/ads exist or no dismiss button), asymmetric
+ *   Reject, or oversized (> 30%): `12`.
  */
 export function classifyCookieBanner(input: CookieBannerInput): CookieBannerClassification {
   const ratio = Number.isFinite(input.areaRatio)
@@ -346,14 +350,23 @@ export function classifyCookieBanner(input: CookieBannerInput): CookieBannerClas
   if (input.blocksScroll) {
     return { isDarkPattern: true, penalty: 12, reason: 'blocks_scroll' };
   }
+  if (ratio > 0.3) {
+    return { isDarkPattern: true, penalty: 12, reason: 'oversized_banner' };
+  }
   if (!input.hasRejectButton) {
+    if (input.isZeroTrackingSite && input.hasCloseButton) {
+      if (ratio <= 0.05) {
+        return { isDarkPattern: false, penalty: 0, reason: 'informational_compact' };
+      }
+      if (ratio <= 0.12) {
+        return { isDarkPattern: false, penalty: 1, reason: 'informational_small' };
+      }
+      return { isDarkPattern: false, penalty: 2, reason: 'informational_moderate' };
+    }
     return { isDarkPattern: true, penalty: 12, reason: 'missing_reject_button' };
   }
   if (!input.rejectProminenceOk) {
     return { isDarkPattern: true, penalty: 12, reason: 'asymmetric_reject_prominence' };
-  }
-  if (ratio > 0.3) {
-    return { isDarkPattern: true, penalty: 12, reason: 'oversized_banner' };
   }
 
   if (ratio <= 0.05) {

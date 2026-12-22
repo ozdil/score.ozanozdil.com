@@ -75,8 +75,8 @@ function round1(value) {
   return rounded === 0 ? 0 : rounded;
 }
 
-test('exports version 1.0.0 and exact weights summing to 1', () => {
-  assert.equal(SCORING_VERSION, '1.0.0');
+test('exports version 1.1.0 and exact weights summing to 1', () => {
+  assert.equal(SCORING_VERSION, '1.1.0');
   assert.deepEqual(WEIGHTS, { ads: 0.4, security: 0.25, perf: 0.2, layout: 0.15 });
   const sum = WEIGHTS.ads + WEIGHTS.security + WEIGHTS.perf + WEIGHTS.layout;
   assert.equal(round1(sum), 1);
@@ -84,7 +84,7 @@ test('exports version 1.0.0 and exact weights summing to 1', () => {
 
 test('clean benchmark scores >= 95 and grade A+', () => {
   const result = scoreMetrics(makeCleanMetrics());
-  assert.equal(result.scoringVersion, '1.0.0');
+  assert.equal(result.scoringVersion, '1.1.0');
   assert.equal(result.total, 100);
   assert.ok(result.total >= 95);
   assert.equal(result.grade, 'A+');
@@ -208,6 +208,66 @@ test('oversized or dark-pattern cookie banner without Reject deducts 12 pts only
     }),
   );
   assert.equal(blockingWithReject.categories.ads, 88);
+});
+
+test('v1.1.0 zero-tracking informational notice with close button scores 0..2 instead of 12', () => {
+  const compact = scoreMetrics(
+    makeCleanMetrics({
+      cookieBanner: {
+        present: true,
+        hasRejectButton: false,
+        isBlockingOrOversized: true,
+        coverageRatio: 0.046,
+        hasCloseButton: true,
+        blocksScroll: false,
+      },
+    }),
+  );
+  assert.equal(compact.categories.ads, 100);
+  assert.equal(compact.penalties.length, 0);
+
+  const small = scoreMetrics(
+    makeCleanMetrics({
+      cookieBanner: {
+        present: true,
+        hasRejectButton: false,
+        isBlockingOrOversized: false,
+        coverageRatio: 0.083,
+        hasCloseButton: true,
+        blocksScroll: false,
+      },
+    }),
+  );
+  assert.equal(small.categories.ads, 99);
+  assert.equal(small.penalties[0].code, 'cookie_banner');
+  assert.equal(small.penalties[0].pointsDeducted, 1);
+
+  for (const override of [
+    { trackerDomainCount: 1 },
+    { preConsentCookieCount: 1 },
+    { adScriptCount: 1 },
+    { adIframeCount: 1 },
+    { cookieBanner: { present: true, hasRejectButton: false, isBlockingOrOversized: true, coverageRatio: 0.046, hasCloseButton: true, blocksScroll: true } },
+    { cookieBanner: { present: true, hasRejectButton: false, isBlockingOrOversized: true, coverageRatio: 0.31, hasCloseButton: true, blocksScroll: false } },
+    { cookieBanner: { present: true, hasRejectButton: false, isBlockingOrOversized: true, coverageRatio: 0.046, hasCloseButton: false, blocksScroll: false } },
+  ]) {
+    const res = scoreMetrics(
+      makeCleanMetrics({
+        cookieBanner: {
+          present: true,
+          hasRejectButton: false,
+          isBlockingOrOversized: true,
+          coverageRatio: 0.046,
+          hasCloseButton: true,
+          blocksScroll: false,
+        },
+        ...override,
+      }),
+    );
+    const cookiePen = res.penalties.find((p) => p.code === 'cookie_banner');
+    assert.ok(cookiePen, `expected cookie_banner penalty for ${JSON.stringify(override)}`);
+    assert.equal(cookiePen.pointsDeducted, 12, `expected 12 pts for ${JSON.stringify(override)}`);
+  }
 });
 
 test('hard paywall is flagged neutrally and not penalized as ad clutter', () => {

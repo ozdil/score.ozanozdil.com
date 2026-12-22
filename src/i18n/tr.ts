@@ -146,7 +146,7 @@ export const tr: TranslationDict = {
     statsUnmeasured: 'Ölçülemedi',
     deltaFlat: 'Değişim yok',
     calibrationNote:
-      'Rubrik v1.0.0 haftalık kademeli taramalarla çalışır. İlk 100 siteye genişleme, WAF engel oranının %30 ve altında kalmasına bağlıdır.',
+      'Rubrik v1.1.0 haftalık kademeli taramalarla çalışır. İlk 100 siteye genişleme, WAF engel oranının %30 ve altında kalmasına bağlıdır.',
   },
   report: {
     backToLeaderboard: 'Sıralamaya dön',
@@ -320,7 +320,7 @@ export const tr: TranslationDict = {
       'Aktarım boyutu eşikleri ikili MiB birimini kullanır (1 MiB = 1024 × 1024 bayt): 1.5 MiB değerine kadar 0 puan, 8.0 MiB değerine kadar doğrusal artış.',
     cookieRuleTitle: 'Ayrıştırılmış çerez / KVKK / GDPR bildirimleri',
     cookieRuleBody:
-      'Yasal onay bildirimleri, çift sayımı önlemek için reklam kaplama ve tam ekran pencere hesaplamalarından ayrı tutulur. Eşit görünürlükte Reddet düğmesi içeren küçük bildirimler 0–2 puan; aşırı büyük veya Reddet seçeneği eksik karanlık tasarım bildirimleri en fazla 12 puan kesinti alır.',
+      'Yasal onay bildirimleri, çift sayımı önlemek için reklam kaplama ve tam ekran pencere hesaplamalarından ayrı tutulur. Eşit görünürlükte Reddet düğmesi içeren küçük bildirimler ile hiç izleyici, etkileşim öncesi çerez veya reklam içermeyen sayfalardaki kapatılabilir küçük bilgilendirme bantları 0–2 puan; aşırı büyük, kaydırmayı kilitleyen veya izleme varken Reddet seçeneği eksik bildirimler en fazla 12 puan kesinti alır.',
     paywallRuleTitle: 'Ödeme ve giriş duvarları',
     paywallRuleBody:
       'Sert abonelik veya giriş duvarları cezalandırılmak yerine tarafsız olarak işaretlenir ve İlk 100 reklam sıralaması dışında tutulur.',

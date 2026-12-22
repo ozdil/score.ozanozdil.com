@@ -144,7 +144,7 @@ export const en = {
     statsUnmeasured: 'Unmeasured',
     deltaFlat: 'No change',
     calibrationNote:
-      'Rubric v1.0.0 runs weekly staggered scans. Initial expansion to 100 sites is gated on keeping WAF blocks at or below 30%.',
+      'Rubric v1.1.0 runs weekly staggered scans. Initial expansion to 100 sites is gated on keeping WAF blocks at or below 30%.',
   },
   report: {
     backToLeaderboard: 'Back to leaderboard',
@@ -318,7 +318,7 @@ export const en = {
       'Transfer-size thresholds use binary MiB (1 MiB = 1024 × 1024 bytes): 0 pts up to 1.5 MiB, ramping linearly to the full cap at 8.0 MiB.',
     cookieRuleTitle: 'Isolated cookie / KVKK / GDPR banners',
     cookieRuleBody:
-      'Mandatory legal consent banners are excluded from ad coverage and interstitial calculations so they are never double-counted. Small dismissible banners with an equal-prominence Reject button incur 0 to 2 pts; oversized or deceptive banners missing a Reject option incur up to 12 pts.',
+      'Mandatory legal consent banners are excluded from ad coverage and interstitial calculations so they are never double-counted. Small dismissible banners with an equal-prominence Reject button — or non-blocking dismissible informational notices on pages with zero trackers, zero pre-consent cookies, and zero ads — incur 0 to 2 pts; oversized, scroll-locking, or deceptive banners missing a Reject option incur up to 12 pts.',
     paywallRuleTitle: 'Paywalls and login walls',
     paywallRuleBody:
       'Hard subscription or login gates are flagged neutrally as paywall/login states and excluded from Top 100 ad-clutter ranking instead of being penalized.',
