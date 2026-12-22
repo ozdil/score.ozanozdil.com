@@ -1,0 +1,34 @@
+---
+// Page header matching ozanozdil.com spacing and alignment.
+interface Props {
+  baslik: string;
+  girisHtml?: string;
+  giris?: string;
+  geri?: { href: string; ad: string };
+  ust?: string;
+}
+const { baslik, girisHtml, giris, geri, ust } = Astro.props;
+---
+
+<header class="sayfa-basi">
+  {geri && (
+    <a href={geri.href} class="geri-baglanti inline-block self-start text-sm text-[var(--text-subtle)] hover:text-[var(--text-title)] transition-colors">← {geri.ad}</a>
+  )}
+  {ust && <p class="sayfa-basi-ust">{ust}</p>}
+  <h1 class="sayfa-basligi">{baslik}</h1>
+  {girisHtml && <div class="metin sayfa-girisi" set:html={girisHtml} />}
+  {giris && <p class="sayfa-girisi">{giris}</p>}
+  <slot />
+</header>
+
+<style>
+  .sayfa-basi {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bosluk-3);
+  }
+  .sayfa-basi-ust {
+    font-size: 0.8125rem;
+    color: var(--text-subtle);
+  }
+</style>

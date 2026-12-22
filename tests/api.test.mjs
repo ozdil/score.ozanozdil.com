@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+
+mock.module('@astrojs/cloudflare/handler', {
+  namedExports: {
+    handle: (req, env) =>
+      env?.ASSETS
+        ? env.ASSETS.fetch(req)
+        : new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } }),
+  },
+});
 
 import {
   getSiteByDomain,
@@ -11,7 +20,7 @@ import {
 } from '../src/lib/db.ts';
 import { handleAdminApi } from '../src/worker/api-admin.ts';
 import { hashIpAddress } from '../src/worker/turnstile.ts';
-import { createWorkerHandler, handleRequest } from '../worker.ts';
+const { createWorkerHandler, handleRequest } = await import('../worker.ts');
 
 const MIGRATION_SQL = fs.readFileSync(
   path.resolve('migrations/0001_init.sql'),

@@ -1,0 +1,482 @@
+---
+import ThemeToggle from './svelte/ThemeToggle.svelte';
+import { t, type Locale } from '../i18n/index.ts';
+import { appealPath, buildLangSwitchHref, methodologyPath } from '../lib/format.ts';
+
+interface Props {
+  locale: Locale;
+  currentPath?: string;
+}
+
+const { locale, currentPath = '/' } = Astro.props;
+const dict = t(locale);
+
+const normalizedPath = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : '/';
+const methodHref = methodologyPath(locale);
+const appealHref = appealPath(locale);
+
+const navItems = [
+  { href: '/', label: dict.nav.top100, match: (p: string) => p === '/' },
+  {
+    href: methodHref,
+    label: dict.nav.methodology,
+    match: (p: string) => p === '/methodology' || p === '/metodoloji',
+  },
+  {
+    href: appealHref,
+    label: dict.nav.appealShort,
+    match: (p: string) => p === '/appeal' || p === '/itiraz',
+  },
+];
+
+const mobileLinks = [
+  { href: 'https://ozanozdil.com', label: 'ozanozdil.com' },
+  { href: 'https://github.com/ozdil/score.ozanozdil.com', label: 'GitHub' },
+];
+
+const enHref = buildLangSwitchHref(Astro.url, 'en');
+const trHref = buildLangSwitchHref(Astro.url, 'tr');
+---
+
+<header class="site-header sticky top-0 z-50 w-full border-b border-[var(--border-color)] bg-[var(--canvas-bg)]/90 backdrop-blur-md">
+  <div class="header-inner mx-auto flex min-h-16 max-w-6xl items-center gap-1 sm:gap-2 lg:gap-6 px-4 sm:px-6 lg:px-8">
+    <a
+      href="/"
+      class="header-brand shrink-0 py-1 text-[0.8125rem] sm:text-[0.9375rem] font-semibold tracking-tight text-[var(--text-title)] notranslate"
+      translate="no"
+      aria-current={normalizedPath === '/' ? 'page' : undefined}
+    >
+      {dict.meta.siteName}
+    </a>
+
+    <nav class="site-nav" aria-label={dict.nav.menu}>
+      <button
+        type="button"
+        id="site-menu-btn"
+        class="header-icon-btn header-menu-btn"
+        popovertarget="site-menu"
+        popovertargetaction="toggle"
+        aria-controls="site-menu"
+        aria-expanded="false"
+        aria-label={dict.nav.menu}
+      >
+        <svg class="menu-simge-ac h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+        <svg class="menu-simge-kapat h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18 6L6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+
+      <div id="site-menu" class="site-menu ust-katman-acilir" popover="auto">
+        <ul class="site-menu-list" role="list">
+          {navItems.map((item) => (
+            <li>
+              <a
+                href={item.href}
+                aria-current={item.match(normalizedPath) ? 'page' : undefined}
+                class="nav-link"
+              >
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+
+        <div class="site-menu-extra">
+          <ul class="site-menu-links" role="list">
+            {mobileLinks.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {link.label} <span aria-hidden="true">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </nav>
+
+    <div class="header-actions flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+      <div class="lang-toggle" role="group" aria-label={dict.nav.languageLabel}>
+        <a
+          href={enHref}
+          data-set-lang="en"
+          hreflang="en"
+          aria-current={locale === 'en' ? 'true' : undefined}
+          class="lang-link"
+        >EN</a>
+        <span class="lang-sep" aria-hidden="true">|</span>
+        <a
+          href={trHref}
+          data-set-lang="tr"
+          hreflang="tr"
+          aria-current={locale === 'tr' ? 'true' : undefined}
+          class="lang-link"
+        >TR</a>
+      </div>
+
+      <ThemeToggle
+        client:idle
+        ariaLabel={dict.theme.toggle}
+        toLightLabel={dict.theme.toLight}
+        toDarkLabel={dict.theme.toDark}
+      />
+    </div>
+  </div>
+</header>
+
+<script is:inline>
+  (function () {
+    // Single <nav> + native Popover API: inline on desktop, popover="auto" on narrow viewports.
+    var menu = document.getElementById('site-menu');
+    var btn = document.getElementById('site-menu-btn');
+    var hasPopover = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+    var wideQuery = window.matchMedia('(min-width: 1024px)');
+
+    function setExpanded(open) {
+      if (!btn) return;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function closeMenu() {
+      if (!menu) return;
+      if (hasPopover) {
+        try {
+          if (menu.matches(':popover-open')) menu.hidePopover();
+        } catch (e) {}
+      } else if (menu.hasAttribute('data-acik')) {
+        menu.removeAttribute('data-acik');
+        setExpanded(false);
+      }
+    }
+
+    function syncLayout() {
+      if (!menu) return;
+      if (wideQuery.matches) {
+        closeMenu();
+        menu.removeAttribute('popover');
+        setExpanded(false);
+      } else if (!menu.hasAttribute('popover')) {
+        menu.setAttribute('popover', 'auto');
+      }
+    }
+
+    if (menu && btn) {
+      syncLayout();
+      wideQuery.addEventListener('change', syncLayout);
+
+      if (hasPopover) {
+        menu.addEventListener('toggle', function (e) {
+          setExpanded(e.newState === 'open');
+        });
+      } else {
+        btn.addEventListener('click', function () {
+          var open = !menu.hasAttribute('data-acik');
+          if (open) menu.setAttribute('data-acik', '');
+          else menu.removeAttribute('data-acik');
+          setExpanded(open);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && menu.hasAttribute('data-acik')) {
+            closeMenu();
+            btn.focus();
+          }
+        });
+        document.addEventListener('click', function (e) {
+          if (menu.hasAttribute('data-acik') && !menu.contains(e.target) && !btn.contains(e.target)) {
+            closeMenu();
+          }
+        });
+      }
+
+      menu.addEventListener('click', function (e) {
+        var target = e.target && e.target.closest ? e.target.closest('a') : null;
+        if (target) closeMenu();
+      });
+    }
+
+    // One-click EN | TR switcher: sets lang cookie (1 year) and reloads with ?lang=en|tr preserving active query params.
+    document.addEventListener('click', function (e) {
+      var link = e.target && e.target.closest ? e.target.closest('[data-set-lang]') : null;
+      if (!link) return;
+      var nextLang = link.getAttribute('data-set-lang');
+      if (nextLang !== 'en' && nextLang !== 'tr') return;
+      e.preventDefault();
+      try {
+        var secure = location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = 'lang=' + nextLang + '; SameSite=Lax; Path=/; Max-Age=31536000' + secure;
+      } catch (err) {}
+      try {
+        var nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete('__locale');
+        nextUrl.searchParams.delete('__v');
+        nextUrl.searchParams.set('lang', nextLang);
+        window.location.assign(nextUrl.pathname + nextUrl.search + nextUrl.hash);
+      } catch (err) {
+        window.location.assign(link.href);
+      }
+    });
+  })();
+</script>
+
+<style>
+  .site-header {
+    anchor-name: --site-header;
+  }
+  .header-brand {
+    margin-inline-end: auto;
+  }
+  .site-nav {
+    display: flex;
+    align-items: center;
+  }
+  .header-menu-btn {
+    anchor-name: --menu-button;
+  }
+  .header-menu-btn[aria-expanded='false'] .menu-simge-kapat,
+  .header-menu-btn[aria-expanded='true'] .menu-simge-ac {
+    display: none;
+  }
+
+  .lang-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding-inline: 0.125rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    color: var(--text-subtle);
+  }
+  .lang-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.75rem;
+    min-block-size: max(2rem, var(--target-size, 24px));
+    padding-inline: 0.3rem;
+    border-radius: 5px;
+    color: var(--text-subtle);
+    text-decoration: none;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+  .lang-link:hover {
+    color: var(--text-title);
+    background: var(--surface-hover);
+  }
+  .lang-link[aria-current='true'] {
+    color: var(--text-title);
+    font-weight: 700;
+    background: var(--surface-subtle);
+  }
+  .lang-link:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+  .lang-sep {
+    opacity: 0.45;
+    user-select: none;
+  }
+
+  /* Narrow viewport default (works without JS): popover="auto" + anchor() cascade fallback */
+  .site-menu {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: auto;
+    inset-block-start: 4rem;
+    inset-block-start: anchor(--site-header bottom);
+    inline-size: 100%;
+    max-inline-size: 100dvw;
+    max-block-size: calc(100dvh - 4rem);
+    margin: 0;
+    padding: 0.75rem 1rem 1rem;
+    border: 0;
+    border-block-end: 1px solid var(--border-color);
+    background: var(--canvas-bg);
+    color: var(--text-main);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 16px 32px -12px rgb(0 0 0 / 0.28);
+  }
+  .site-menu::backdrop {
+    background: rgb(0 0 0 / 0.35);
+  }
+  @supports not selector(:popover-open) {
+    .site-menu[popover]:not([data-acik]) {
+      display: none;
+    }
+  }
+  .site-menu-list {
+    display: flex;
+    flex-direction: column;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .nav-link {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--target-size, 2.75rem);
+    padding: 0.65rem 0.75rem;
+    border-inline-start: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.9375rem;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .nav-link:hover {
+    color: var(--text-title);
+  }
+  .nav-link[aria-current='page'] {
+    color: var(--text-title);
+    font-weight: 600;
+    border-inline-start-color: var(--accent-color);
+  }
+  .nav-link:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  .site-menu-extra {
+    margin-block-start: 0.75rem;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--border-color);
+  }
+  .site-menu-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    list-style: none;
+    margin: 0;
+    padding: 0 0.25rem;
+    font-size: 0.8125rem;
+  }
+  .site-menu-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: var(--target-size, 2.25rem);
+    padding-inline: 0.25rem;
+    color: var(--text-subtle);
+    text-decoration: none;
+  }
+  .site-menu-links a:hover {
+    color: var(--text-title);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Wide viewport: same <nav> renders inline inside header */
+  @media (min-width: 1024px) {
+    .header-brand {
+      margin-inline-end: 0;
+    }
+    .site-nav {
+      flex: 1;
+      align-self: stretch;
+      min-inline-size: 0;
+    }
+    .header-menu-btn,
+    .site-menu-extra {
+      display: none;
+    }
+    .site-menu {
+      position: static;
+      display: flex;
+      align-items: stretch;
+      inset: auto;
+      inline-size: auto;
+      max-inline-size: none;
+      block-size: 100%;
+      max-block-size: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+    .site-menu::backdrop {
+      display: none;
+    }
+    .site-menu-list {
+      flex-direction: row;
+      align-items: stretch;
+      gap: 1.75rem;
+    }
+    .site-menu-list > li {
+      display: flex;
+      align-items: stretch;
+    }
+    .nav-link {
+      min-block-size: 100%;
+      padding: 0;
+      border-inline-start: 0;
+      border-block-end: 2px solid transparent;
+      font-size: 0.875rem;
+    }
+    .nav-link[aria-current='page'] {
+      font-weight: 500;
+      border-block-end-color: var(--accent-color);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports ((animation-timeline: scroll()) and (animation-range: 0px 48px)) {
+      .site-header {
+        animation: ust-derinlik linear both;
+        animation-timeline: scroll(block root);
+        animation-range: 0px 48px;
+      }
+    }
+  }
+  @keyframes ust-derinlik {
+    from {
+      box-shadow: 0 1px 0 0 transparent;
+    }
+    to {
+      border-bottom-color: var(--border-hover);
+      box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.42);
+    }
+  }
+
+  .site-header :global(.header-icon-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: max(2.25rem, var(--target-size, 24px));
+    min-block-size: max(2.25rem, var(--target-size, 24px));
+    border-radius: 6px;
+    color: var(--text-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .site-header :global(.header-icon-btn:hover) {
+    color: var(--text-title);
+    background: var(--surface-hover);
+  }
+  .site-header :global(.header-icon-btn:focus-visible) {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors: active) {
+    .nav-link[aria-current='page'] {
+      border-inline-start-color: Highlight;
+      border-block-end-color: Highlight;
+      color: Highlight;
+    }
+    .site-menu {
+      border-block-end: 2px solid CanvasText;
+    }
+  }
+</style>

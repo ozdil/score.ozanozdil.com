@@ -13,9 +13,13 @@ export const tr: TranslationDict = {
   },
   nav: {
     leaderboard: 'Sıralama',
+    top100: 'İlk 100',
     methodology: 'Metodoloji',
     appeal: 'İtiraz / Kaldırma',
+    appealShort: 'İtiraz',
     admin: 'Yönetim',
+    menu: 'Menü',
+    languageLabel: 'Dil',
     skipToContent: 'Ana içeriğe geç',
   },
   theme: {
@@ -30,6 +34,7 @@ export const tr: TranslationDict = {
       'Her site masaüstünde (1440×900) ve mobilde (390×844) başsız Chromium ile işlenir; reklam yoğunluğu, güvenlik, hız ve yerleşim hijyeni açısından nesnel olarak puanlanır.',
     searchPlaceholder: 'Alan adı arayın (örn. memurlar.net, gov.uk)…',
     searchButton: 'Ara',
+    searching: 'Aranıyor…',
     searchEmpty: 'Durumunu kontrol etmek için bir alan adı veya site adı yazın.',
     searchNoResults: 'Henüz eşleşen bir rapor yok. Bu siteyi inceleme için önerebilirsiniz.',
     suggestCta: 'Tarama öner',
@@ -52,7 +57,15 @@ export const tr: TranslationDict = {
     duplicate: 'Bu alan adı zaten katalogda bulunuyor. Güncel durumunu arama kutusundan görebilirsiniz.',
     optedOut: 'Bu alan adı kapsam dışı bırakıldığı için tarama kuyruğuna eklenemez.',
     error: 'Öneri gönderilemedi. Lütfen adresi kontrol edip tekrar deneyin.',
+    rateLimited: 'Çok fazla istek gönderildi. Lütfen bir dakika bekleyip tekrar deneyin.',
+    invalidUrl: 'Lütfen geçerli bir herkese açık http(s) adresi veya alan adı girin.',
+    viewReport: 'Mevcut raporu aç',
     turnstileRequired: 'Lütfen doğrulama adımını tamamlayın.',
+    turnstileUnconfigured:
+      'Doğrulama bu ortamda yapılandırılmadı. TURNSTILE_SITE_KEY tanımlanana kadar gönderim devre dışıdır.',
+    turnstileLoading: 'Doğrulama yükleniyor…',
+    turnstileLoadFailed:
+      'Doğrulama bileşeni yüklenemedi. Sayfayı yenileyin veya engelleyici ayarlarınızı kontrol edin.',
   },
   categories: {
     all: 'Tüm kategoriler',
@@ -98,7 +111,10 @@ export const tr: TranslationDict = {
       site: 'Site',
       score: 'Puan',
       grade: 'Not',
+      category: 'Kategori',
+      country: 'Bölge',
       delta: 'Değişim',
+      flags: 'İşaretler',
       ads: 'Reklam',
       security: 'Güvenlik',
       perf: 'Hız',
@@ -123,6 +139,11 @@ export const tr: TranslationDict = {
     unmeasuredSubtitle:
       'Puanlanamayan takip edilen siteler (WAF engeli, açık OzanScoreBot robots.txt reddi, sert ödeme duvarı, tarama hatası veya ilk tarama bekleniyor). Bu sitelere asla 0 veya F verilmez.',
     unmeasuredCountLabel: 'site',
+    unmeasuredEmpty: 'Şu anda ölçülemeyen site yok.',
+    statsMeasured: 'Ölçülen',
+    statsAverage: 'Ortalama puan',
+    statsUnmeasured: 'Ölçülemedi',
+    deltaFlat: 'Değişim yok',
     calibrationNote:
       'Rubrik v1.0.0 haftalık kademeli taramalarla çalışır. İlk 100 siteye genişleme, WAF engel oranının %30 ve altında kalmasına bağlıdır.',
   },
@@ -372,5 +393,9 @@ export const tr: TranslationDict = {
     appeal: 'İtiraz / Kaldırma',
     sourceCode: 'Kaynak kodu',
     privacyNote: 'Bu sitede analiz aracı, izleme çerezi ve reklam yoktur.',
+    backToTop: 'Başa dön',
+    indexHeading: 'Endeks',
+    projectHeading: 'Proje',
+    contact: 'İletişim',
   },
 };

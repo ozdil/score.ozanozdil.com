@@ -1,0 +1,182 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LookupBar from '../components/svelte/LookupBar.svelte';
+import Leaderboard from '../components/svelte/Leaderboard.svelte';
+import { resolveLocale, t } from '../i18n/index.ts';
+import { listLeaderboard, listUnmeasuredSites } from '../lib/db.ts';
+import { SITE_CATEGORIES, formatScore } from '../lib/format.ts';
+import type { D1LikeDatabase, Locale } from '../lib/types.ts';
+
+export const prerender = false;
+
+const runtimeEnv = env as unknown as {
+  DB: D1LikeDatabase;
+  TURNSTILE_SITE_KEY?: string;
+  CONTACT_EMAIL?: string;
+};
+
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+
+const [rows, unmeasured] = await Promise.all([
+  listLeaderboard(runtimeEnv.DB, { order: 'desc', limit: 100 }),
+  listUnmeasuredSites(runtimeEnv.DB),
+]);
+
+const measuredScores = rows
+  .map((r) => r.overall_score)
+  .filter((s): s is number => typeof s === 'number' && Number.isFinite(s));
+const averageScore =
+  measuredScores.length > 0
+    ? measuredScores.reduce((sum, s) => sum + s, 0) / measuredScores.length
+    : null;
+
+const rawCat = Astro.url.searchParams.get('cat')?.trim().toLowerCase() ?? '';
+const initialCategory = (SITE_CATEGORIES as readonly string[]).includes(rawCat) ? rawCat : '';
+const rawCountry = Astro.url.searchParams.get('country')?.trim().toUpperCase() ?? '';
+const initialCountry = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : '';
+const initialSort: 'desc' | 'asc' = Astro.url.searchParams.get('sort') === 'asc' ? 'asc' : 'desc';
+
+const turnstileSiteKey = (runtimeEnv.TURNSTILE_SITE_KEY ?? '').trim();
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+---
+
+<BaseLayout
+  title={dict.meta.defaultTitle}
+  description={dict.meta.defaultDescription}
+  locale={locale}
+  currentPath="/"
+  includeTurnstile={true}
+  maxWidthClass="max-w-6xl"
+  contactEmail={contactEmail}
+>
+  <div class="home-shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="ust-satir">{dict.hero.eyebrow}</p>
+      <h1 id="hero-title" class="sayfa-basligi giris-basligi hero-title">
+        {dict.hero.title}
+      </h1>
+      <p class="sayfa-girisi hero-subtitle">
+        {dict.hero.subtitle}
+      </p>
+
+      <div class="hero-lookup">
+        <LookupBar
+          client:load
+          locale={locale}
+          turnstileSiteKey={turnstileSiteKey}
+        />
+      </div>
+
+      <dl class="hero-stats" aria-label={dict.leaderboard.title}>
+        <div class="stat-item">
+          <dt>{dict.leaderboard.statsMeasured}</dt>
+          <dd class="tabular-nums">{rows.length}</dd>
+        </div>
+        <div class="stat-item">
+          <dt>{dict.leaderboard.statsAverage}</dt>
+          <dd class="tabular-nums">{formatScore(averageScore)}</dd>
+        </div>
+        <div class="stat-item">
+          <dt>{dict.leaderboard.statsUnmeasured}</dt>
+          <dd class="tabular-nums">{unmeasured.length}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="leaderboard" class="leaderboard-section" aria-labelledby="leaderboard-title">
+      <div class="bolum-bas">
+        <div>
+          <h2 id="leaderboard-title">{dict.leaderboard.title}</h2>
+          <p>{dict.leaderboard.subtitle}</p>
+        </div>
+      </div>
+
+      <Leaderboard
+        client:idle
+        locale={locale}
+        rows={rows}
+        unmeasured={unmeasured}
+        initialCategory={initialCategory}
+        initialCountry={initialCountry}
+        initialSort={initialSort}
+      />
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .home-shell {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(3rem, 5vw, 4.5rem);
+    padding-block: var(--bosluk-sayfa-ust);
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    max-width: 56rem;
+  }
+
+  .hero-title {
+    font-size: clamp(2.25rem, 1.65rem + 2.8vw, 4rem);
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    max-width: 18ch;
+  }
+
+  .hero-subtitle {
+    max-width: 38em;
+    margin: 0;
+  }
+
+  .hero-lookup {
+    margin-top: 0.5rem;
+  }
+
+  .hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem 2.5rem;
+    margin: 0.5rem 0 0;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .stat-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .stat-item dt {
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-subtle);
+  }
+
+  .stat-item dd {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-title);
+  }
+
+  .leaderboard-section {
+    display: flex;
+    flex-direction: column;
+  }
+</style>

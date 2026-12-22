@@ -1,0 +1,163 @@
+---
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { t, type Locale } from '../i18n/index.ts';
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  locale: Locale;
+  currentPath?: string;
+  image?: string;
+  imageSize?: { width: number; height: number };
+  noindex?: boolean;
+  includeTurnstile?: boolean;
+  maxWidthClass?: string;
+  contactEmail?: string;
+}
+
+const {
+  locale,
+  title,
+  description,
+  currentPath = Astro.url.pathname,
+  image,
+  imageSize = { width: 1200, height: 630 },
+  noindex = false,
+  includeTurnstile = false,
+  maxWidthClass = 'max-w-6xl',
+  contactEmail,
+} = Astro.props;
+
+const dict = t(locale);
+const pageTitle = title || dict.meta.defaultTitle;
+const pageDescription = description || dict.meta.defaultDescription;
+const robotsContent = noindex
+  ? 'noindex, follow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+const siteOrigin = Astro.site || new URL('https://score.ozanozdil.com');
+const canonicalPath = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : '/';
+const canonicalURL = new URL(canonicalPath, siteOrigin);
+const ogImageURL = image ? new URL(image, canonicalURL) : undefined;
+
+const isMethodology = canonicalPath === '/methodology' || canonicalPath === '/metodoloji';
+const isAppeal = canonicalPath === '/appeal' || canonicalPath === '/itiraz';
+
+const altEnURL = isMethodology
+  ? new URL('/methodology', siteOrigin)
+  : isAppeal
+    ? new URL('/appeal', siteOrigin)
+    : new URL(`${canonicalPath}?lang=en`, siteOrigin);
+const altTrURL = isMethodology
+  ? new URL('/metodoloji', siteOrigin)
+  : isAppeal
+    ? new URL('/itiraz', siteOrigin)
+    : new URL(`${canonicalPath}?lang=tr`, siteOrigin);
+const xDefaultURL = isMethodology
+  ? new URL('/methodology', siteOrigin)
+  : isAppeal
+    ? new URL('/appeal', siteOrigin)
+    : new URL(canonicalPath, siteOrigin);
+
+const ogLocale = locale === 'tr' ? 'tr_TR' : 'en_US';
+const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="text-scale" content="scale" />
+
+    <link rel="preload" href="/fonts/source-serif-4/source-serif-4-tr-opsz-normal.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
+    <link rel="preload" href="/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Regular-tr.woff2" as="font" type="font/woff2" crossorigin />
+
+    <link rel="canonical" href={canonicalURL} />
+    <link rel="alternate" hreflang="en" href={altEnURL} />
+    <link rel="alternate" hreflang="tr" href={altTrURL} />
+    <link rel="alternate" hreflang="x-default" href={xDefaultURL} />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <meta name="generator" content={Astro.generator} />
+
+    <meta name="robots" content={robotsContent} />
+    <meta name="googlebot" content={robotsContent} />
+    <meta http-equiv="content-language" content={locale} />
+
+    <title>{pageTitle}</title>
+    <meta name="title" content={pageTitle} />
+    <meta name="description" content={pageDescription} />
+    <meta name="author" content="Ozan Özdil" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonicalURL} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:site_name" content={dict.meta.siteName} />
+    <meta property="og:locale" content={ogLocale} />
+    <meta property="og:locale:alternate" content={ogLocaleAlt} />
+    {ogImageURL && (
+      <>
+        <meta property="og:image" content={ogImageURL} />
+        <meta property="og:image:width" content={String(imageSize.width)} />
+        <meta property="og:image:height" content={String(imageSize.height)} />
+      </>
+    )}
+
+    <meta name="twitter:card" content={ogImageURL ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:url" content={canonicalURL} />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+    {ogImageURL && <meta name="twitter:image" content={ogImageURL} />}
+
+    <!-- Anti-FOUC theme bootstrap; hashed into src/worker/csp-ozetleri.json by prebuild -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101113" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f7f4" />
+    <script is:inline {...{ blocking: 'render' }}>
+      (function () {
+        var saved;
+        try { saved = localStorage.getItem('color-mode'); } catch (e) {}
+        var valid = saved === 'light' || saved === 'dark';
+        var cs = document.querySelector('meta[name="color-scheme"]');
+        if (cs) cs.setAttribute('content', valid ? saved : 'light dark');
+        var mode = valid
+          ? saved
+          : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        var root = document.documentElement;
+        root.classList.toggle('dark', mode === 'dark');
+        root.classList.toggle('light', mode === 'light');
+        if (valid) {
+          var renk = mode === 'dark' ? '#101113' : '#f8f7f4';
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+            m.setAttribute('content', renk);
+          });
+        }
+      })();
+    </script>
+
+    {includeTurnstile && (
+      <script
+        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+        async
+        defer
+      ></script>
+    )}
+
+    <slot name="head" />
+  </head>
+  <body class="min-h-screen flex flex-col bg-[var(--canvas-bg)] text-[var(--text-main)] selection:bg-[var(--accent-color)] selection:text-[var(--canvas-bg)] font-sans antialiased transition-colors duration-200 relative">
+    <a href="#main-content" class="skip-link">{dict.nav.skipToContent}</a>
+    <Header locale={locale} currentPath={currentPath} />
+
+    <main id="main-content" tabindex="-1" class="flex-grow w-full mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10">
+      <div class={`icerik-sutunu ${maxWidthClass}`}>
+        <slot />
+      </div>
+    </main>
+
+    <Footer locale={locale} contactEmail={contactEmail} />
+  </body>
+</html>

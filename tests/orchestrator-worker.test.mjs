@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+
+mock.module('@astrojs/cloudflare/handler', {
+  namedExports: {
+    handle: (req, env) =>
+      env?.ASSETS
+        ? env.ASSETS.fetch(req)
+        : new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } }),
+  },
+});
 
 import {
   enqueueScanJob,
@@ -18,7 +27,7 @@ import { SsrfBlockedError } from '../src/scanner/ssrf.ts';
 import { runCronTick, runSiteScan } from '../src/scanner/orchestrator.ts';
 import { renderBadgeSvg } from '../src/worker/badges.ts';
 import { isSafeMediaKey, serveMediaFromR2 } from '../src/worker/media.ts';
-import { buildEdgeCacheKey, handleRequest } from '../worker.ts';
+const { buildEdgeCacheKey, handleRequest } = await import('../worker.ts');
 
 const MIGRATION_SQL = fs.readFileSync(
   path.resolve('migrations/0001_init.sql'),
@@ -1272,4 +1281,114 @@ test('worker.ts hides unpublished calibration sites on /badge and /og and forwar
   assert.equal(postRes.status, 200);
   assert.equal(echoedBody, JSON.stringify({ action: 'ping' }));
 });
+
+test('worker.ts allows Turnstile CSP on trailing-slash appeal routes and caches public SSR HTML keyed by pathname + locale + version', async () => {
+  const db = createMockD1();
+  const media = createMockR2();
+  const store = new Map();
+  const originalCaches = globalThis.caches;
+
+  globalThis.caches = {
+    default: {
+      async match(req) {
+        const key = typeof req === 'string' ? req : req.url;
+        const entry = store.get(key);
+        return entry ? entry.clone() : undefined;
+      },
+      async put(req, res) {
+        const key = typeof req === 'string' ? req : req.url;
+        store.set(key, res.clone());
+      },
+    },
+  };
+
+  let renders = 0;
+  const env = {
+    DB: db,
+    MEDIA: media,
+    BROWSER: { fetch },
+    ADMIN_API_KEY: 'secret-key',
+    CF_VERSION_METADATA: { id: 'ver-99' },
+    ASSETS: {
+      async fetch(req) {
+        renders += 1;
+        const u = new URL(req.url);
+        if (u.pathname === '/missing') {
+          return new Response('<html>not found</html>', {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
+        return new Response(`<html>render-${renders}</html>`, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      },
+    },
+  };
+
+  try {
+    // Trailing-slash /itiraz/ and /appeal/ include Turnstile CSP and are NEVER cached.
+    for (const p of ['/itiraz/', '/appeal/']) {
+      const r = await handleRequest(new Request(`https://score.ozanozdil.com${p}`), env);
+      assert.equal(r.status, 200);
+      assert.ok(r.headers.get('Content-Security-Policy')?.includes('https://challenges.cloudflare.com'));
+    }
+    assert.equal(store.size, 0);
+
+    // /admin is never cached.
+    const adminRes = await handleRequest(
+      new Request('https://score.ozanozdil.com/admin', {
+        headers: { Authorization: 'Bearer secret-key' },
+      }),
+      env,
+    );
+    assert.equal(adminRes.status, 200);
+    assert.equal(store.size, 0);
+
+    // Non-200 response is never cached.
+    const missRes = await handleRequest(new Request('https://score.ozanozdil.com/missing'), env);
+    assert.equal(missRes.status, 404);
+    assert.equal(store.size, 0);
+
+    // Public GET / caches keyed on pathname + locale + version (ignores unrelated filter params).
+    const before = renders;
+    const firstEn = await handleRequest(
+      new Request('https://score.ozanozdil.com/?cat=news', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    const bodyEn1 = await firstEn.text();
+    assert.equal(renders, before + 1);
+    assert.equal(store.size, 1);
+
+    const secondEn = await handleRequest(
+      new Request('https://score.ozanozdil.com/?cat=tech', {
+        headers: { 'Accept-Language': 'en-US' },
+      }),
+      env,
+    );
+    const bodyEn2 = await secondEn.text();
+    assert.equal(renders, before + 1, 'Expected edge cache hit for same locale & version');
+    assert.equal(bodyEn2, bodyEn1);
+
+    // Different locale gets distinct cache entry.
+    const firstTr = await handleRequest(
+      new Request('https://score.ozanozdil.com/?lang=tr'),
+      env,
+    );
+    assert.equal(firstTr.headers.get('Content-Language'), 'tr');
+    assert.equal(renders, before + 2);
+    assert.equal(store.size, 2);
+
+    // Cache hit still gets a fresh CSP nonce per request.
+    const hitA = await handleRequest(new Request('https://score.ozanozdil.com/', { headers: { 'Accept-Language': 'en-US' } }), env);
+    const hitB = await handleRequest(new Request('https://score.ozanozdil.com/', { headers: { 'Accept-Language': 'en-US' } }), env);
+    assert.notEqual(hitA.headers.get('Content-Security-Policy'), hitB.headers.get('Content-Security-Policy'));
+  } finally {
+    globalThis.caches = originalCaches;
+  }
+});
+
 

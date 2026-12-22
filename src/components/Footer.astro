@@ -1,0 +1,211 @@
+---
+import { t, type Locale } from '../i18n/index.ts';
+import { appealPath, methodologyPath } from '../lib/format.ts';
+
+interface Props {
+  locale: Locale;
+  contactEmail?: string;
+}
+
+const { locale, contactEmail } = Astro.props;
+const dict = t(locale);
+const currentYear = new Date().getFullYear();
+
+const columns = [
+  {
+    title: dict.footer.indexHeading,
+    links: [
+      { href: '/', label: dict.nav.top100 },
+      { href: methodologyPath(locale), label: dict.footer.methodology },
+      { href: appealPath(locale), label: dict.footer.appeal },
+    ],
+  },
+  {
+    title: dict.footer.projectHeading,
+    links: [
+      { href: 'https://ozanozdil.com', label: 'ozanozdil.com' },
+      { href: 'https://github.com/ozdil/score.ozanozdil.com', label: dict.footer.sourceCode },
+      ...(contactEmail
+        ? [{ href: `mailto:${contactEmail}`, label: dict.footer.contact }]
+        : []),
+    ],
+  },
+];
+
+const isExternal = (href: string) => href.startsWith('http');
+---
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a href="/" class="footer-name notranslate" translate="no">{dict.meta.siteName}</a>
+        <p class="footer-tagline">{dict.meta.siteTagline}</p>
+        <p class="footer-privacy">{dict.footer.privacyNote}</p>
+      </div>
+
+      <nav class="footer-cols" aria-label={dict.footer.indexHeading}>
+        {columns.map((col) => (
+          <div>
+            <h2 class="footer-col-title">{col.title}</h2>
+            <ul class="footer-col-list" role="list">
+              {col.links.map((link) => (
+                <li>
+                  <a
+                    href={link.href}
+                    target={isExternal(link.href) ? '_blank' : undefined}
+                    rel={isExternal(link.href) ? 'noopener noreferrer' : undefined}
+                  >
+                    {link.label}
+                    {isExternal(link.href) && <span class="ext" aria-hidden="true">↗</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </div>
+
+    <div class="footer-bottom">
+      <p>© {currentYear} Ozan Özdil — {dict.meta.siteName}</p>
+      <a href="#main-content" class="footer-top-link">{dict.footer.backToTop} <span aria-hidden="true">↑</span></a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: 5rem;
+    border-top: 1px solid var(--border-color);
+    background: var(--surface-bg);
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    line-height: 1.6;
+  }
+  .footer-inner {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 3rem 1rem 1.5rem;
+  }
+  @media (min-width: 640px) {
+    .footer-inner {
+      padding-inline: 1.5rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .footer-inner {
+      padding-inline: 2rem;
+    }
+  }
+  .footer-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr);
+    gap: 2.5rem 3rem;
+    padding-bottom: 2.25rem;
+  }
+  .footer-name {
+    display: inline-block;
+    padding-block: 0.2rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-title);
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+  .footer-tagline {
+    margin: 0.45rem 0 0;
+    max-width: 36ch;
+    color: var(--text-muted);
+  }
+  .footer-privacy {
+    margin: 0.75rem 0 0;
+    max-width: 42ch;
+    font-size: 0.75rem;
+    color: var(--text-subtle);
+  }
+  .footer-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem 1.5rem;
+  }
+  .footer-col-title {
+    margin: 0 0 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-title);
+    letter-spacing: 0;
+  }
+  .footer-col-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.15rem;
+  }
+  .footer-col-list a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--target-size, 24px);
+    padding-block: 0.2rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+  .footer-col-list a:hover {
+    color: var(--text-title);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ext {
+    margin-left: 0.25rem;
+    font-size: 0.72em;
+    color: var(--text-subtle);
+  }
+  .footer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border-color);
+    color: var(--text-subtle);
+    font-size: 0.78rem;
+  }
+  .footer-bottom p {
+    margin: 0;
+  }
+  .footer-top-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: var(--target-size, 24px);
+    padding-block: 0.25rem;
+    color: var(--text-subtle);
+    text-decoration: none;
+  }
+  .footer-top-link:hover {
+    color: var(--text-title);
+  }
+  .site-footer a:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  @media (max-width: 860px) {
+    .footer-top {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 560px) {
+    .footer-inner {
+      padding-top: 2.25rem;
+    }
+    .footer-bottom {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+</style>

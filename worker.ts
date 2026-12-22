@@ -1,6 +1,7 @@
 // Cloudflare Worker entrypoint for score.ozanozdil.com.
 // Pure Web APIs only — zero Node built-ins.
 
+import { handle as astroHandle } from '@astrojs/cloudflare/handler';
 import { resolveLocale } from './src/i18n/index.ts';
 import { getSiteByDomain, listPublishedActiveSites } from './src/lib/db.ts';
 import type { D1LikeDatabase, Locale } from './src/lib/types.ts';
@@ -202,8 +203,34 @@ export function buildEdgeCacheKey(
   return keyed.toString();
 }
 
+const HTML_CACHE_TTL = 300;
+
+function trimTrailingSlash(pLower: string): string {
+  return pLower.length > 1 ? pLower.replace(/\/+$/, '') || '/' : pLower;
+}
+
 function isTurnstileRoute(pLower: string): boolean {
-  return pLower === '/' || pLower === '/itiraz' || pLower === '/appeal';
+  const trimmed = trimTrailingSlash(pLower);
+  return trimmed === '/' || trimmed === '/itiraz' || trimmed === '/appeal';
+}
+
+function isCacheableHtmlRoute(pLower: string): boolean {
+  const trimmed = trimTrailingSlash(pLower);
+  if (
+    trimmed === '/admin' ||
+    trimmed.startsWith('/admin/') ||
+    trimmed === '/api' ||
+    trimmed.startsWith('/api/') ||
+    trimmed === '/itiraz' ||
+    trimmed === '/appeal'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function getEdgeCache(): Cache | undefined {
+  return (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
 }
 
 function cloneRequestWithHeaders(request: Request, extra: Record<string, string>): Request {
@@ -442,7 +469,7 @@ export async function handleRequest(
       return jsonResponse({ error: 'not_found' }, 404);
     }
 
-    // Pages / Astro SSR / static asset fallback with locale resolution and strict CSP.
+    // Pages / Astro SSR with locale resolution, strict CSP, and edge HTML caching.
     const locale = resolveLocale(
       url,
       request.headers.get('Cookie'),
@@ -453,17 +480,49 @@ export async function handleRequest(
     const csp = cspBasligi(nonce, includeTurnstile);
     const cacheKey = buildEdgeCacheKey(url, locale, env.CF_VERSION_METADATA?.id);
 
+    const canUseEdgeCache = isReadMethod && isCacheableHtmlRoute(pLower);
+    const edgeCache = canUseEdgeCache ? getEdgeCache() : undefined;
+    const edgeCacheReq = edgeCache
+      ? new Request(
+          buildEdgeCacheKey(
+            new URL(trimTrailingSlash(pLower), url.origin),
+            locale,
+            env.CF_VERSION_METADATA?.id,
+          ),
+        )
+      : undefined;
+
+    if (edgeCache && edgeCacheReq) {
+      const hit = await edgeCache.match(edgeCacheReq).catch(() => undefined);
+      if (hit) {
+        const hitHeaders = new Headers(hit.headers);
+        applyBaseSecurityHeaders(hitHeaders);
+        hitHeaders.set('Content-Security-Policy', csp);
+        hitHeaders.set('Content-Security-Policy-Report-Only', TRUSTED_TYPES_RAPOR_BASLIGI);
+        hitHeaders.set('Content-Language', locale);
+        hitHeaders.set('Vary', 'Accept-Language, Cookie');
+        if (request.method === 'HEAD') {
+          await hit.body?.cancel?.().catch(() => {});
+          return new Response(null, { status: hit.status, headers: hitHeaders });
+        }
+        return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+      }
+    }
+
     const forwarded = cloneRequestWithHeaders(request, {
       'x-score-locale': locale,
       'x-csp-nonce': nonce,
       'x-edge-cache-key': cacheKey,
     });
 
+    const safeCtx: WorkerContext = ctx ?? {
+      waitUntil: () => {},
+      passThroughOnException: () => {},
+    };
+
     const upstream = deps.astroHandler
       ? await deps.astroHandler(forwarded, env, ctx)
-      : env.ASSETS
-        ? await env.ASSETS.fetch(forwarded)
-        : plainTextResponse('Not Found', 404, { 'Cache-Control': 'no-store' });
+      : await astroHandle(forwarded, env as never, safeCtx as never);
 
     const headers = new Headers(upstream.headers);
     applyBaseSecurityHeaders(headers);
@@ -477,9 +536,58 @@ export async function handleRequest(
       headers.set('Content-Security-Policy', csp);
       headers.set('Content-Security-Policy-Report-Only', TRUSTED_TYPES_RAPOR_BASLIGI);
       headers.set('Content-Language', locale);
-      headers.append('Vary', 'Accept-Language, Cookie');
+      headers.set('Vary', 'Accept-Language, Cookie');
     }
 
+    const upstreamCc = (headers.get('Cache-Control') ?? '').toLowerCase();
+    const shouldStoreInEdgeCache =
+      edgeCache !== undefined &&
+      edgeCacheReq !== undefined &&
+      request.method === 'GET' &&
+      upstream.status === 200 &&
+      contentType.includes('text/html') &&
+      !headers.has('Set-Cookie') &&
+      !upstreamCc.includes('no-store') &&
+      !upstreamCc.includes('private');
+
+    if (shouldStoreInEdgeCache && edgeCache && edgeCacheReq) {
+      if (!headers.has('Cache-Control')) {
+        headers.set('Cache-Control', `public, max-age=${HTML_CACHE_TTL}`);
+      }
+      const cacheHeaders = new Headers({
+        'Content-Type': headers.get('Content-Type') || 'text/html; charset=utf-8',
+        'Cache-Control': `public, max-age=${HTML_CACHE_TTL}`,
+        'Content-Language': locale,
+      });
+      if (ctx && upstream.body) {
+        const [cacheStream, clientStream] = upstream.body.tee();
+        ctx.waitUntil(
+          edgeCache
+            .put(edgeCacheReq, new Response(cacheStream, { status: 200, headers: cacheHeaders }))
+            .catch(() => {}),
+        );
+        return new Response(clientStream, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers,
+        });
+      }
+      if (upstream.body) {
+        const bodyBytes = await upstream.arrayBuffer();
+        await edgeCache
+          .put(edgeCacheReq, new Response(bodyBytes, { status: 200, headers: cacheHeaders }))
+          .catch(() => {});
+        return new Response(bodyBytes, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers,
+        });
+      }
+    }
+
+    if (request.method === 'HEAD') {
+      await upstream.body?.cancel?.().catch(() => {});
+    }
     return new Response(request.method === 'HEAD' ? null : upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,

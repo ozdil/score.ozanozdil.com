@@ -11,9 +11,13 @@ export const en = {
   },
   nav: {
     leaderboard: 'Leaderboard',
+    top100: 'Top 100',
     methodology: 'Methodology',
     appeal: 'Appeal / Removal',
+    appealShort: 'Appeal',
     admin: 'Admin',
+    menu: 'Menu',
+    languageLabel: 'Language',
     skipToContent: 'Skip to main content',
   },
   theme: {
@@ -28,6 +32,7 @@ export const en = {
       'Every site is rendered in headless Chromium on desktop (1440×900) and mobile (390×844), scored objectively on ad clutter, security, speed, and layout hygiene.',
     searchPlaceholder: 'Search a domain (e.g. memurlar.net, gov.uk)…',
     searchButton: 'Search',
+    searching: 'Searching…',
     searchEmpty: 'Type a domain name or site label to check its status.',
     searchNoResults: 'No matching report yet. You can suggest this site for review.',
     suggestCta: 'Suggest a site',
@@ -50,7 +55,15 @@ export const en = {
     duplicate: 'This domain is already in our catalog. Check search for its current status.',
     optedOut: 'This domain has opted out and cannot be added to the scan queue.',
     error: 'Could not submit your suggestion. Please check the URL and try again.',
+    rateLimited: 'Too many requests. Please wait a minute and try again.',
+    invalidUrl: 'Please enter a valid public http(s) URL or domain name.',
+    viewReport: 'View existing report',
     turnstileRequired: 'Please complete the verification check.',
+    turnstileUnconfigured:
+      'Verification is not configured in this environment. Submission is disabled until TURNSTILE_SITE_KEY is set.',
+    turnstileLoading: 'Loading verification check…',
+    turnstileLoadFailed:
+      'Could not load verification widget. Please reload or disable blockers.',
   },
   categories: {
     all: 'All categories',
@@ -96,7 +109,10 @@ export const en = {
       site: 'Site',
       score: 'Score',
       grade: 'Grade',
+      category: 'Category',
+      country: 'Region',
       delta: 'Change',
+      flags: 'Flags',
       ads: 'Ads',
       security: 'Security',
       perf: 'Speed',
@@ -121,6 +137,11 @@ export const en = {
     unmeasuredSubtitle:
       'Tracked sites that could not be scored (WAF challenge, explicit OzanScoreBot robots.txt opt-out, hard paywall, scan error, or awaiting first scan). They are never scored as 0 or F.',
     unmeasuredCountLabel: 'sites',
+    unmeasuredEmpty: 'No unmeasured sites right now.',
+    statsMeasured: 'Measured',
+    statsAverage: 'Average score',
+    statsUnmeasured: 'Unmeasured',
+    deltaFlat: 'No change',
     calibrationNote:
       'Rubric v1.0.0 runs weekly staggered scans. Initial expansion to 100 sites is gated on keeping WAF blocks at or below 30%.',
   },
@@ -370,6 +391,10 @@ export const en = {
     appeal: 'Appeal / Removal',
     sourceCode: 'Source code',
     privacyNote: 'Zero analytics, zero tracking cookies, zero ads on this site.',
+    backToTop: 'Back to top',
+    indexHeading: 'Index',
+    projectHeading: 'Project',
+    contact: 'Contact',
   },
 } as const;
 

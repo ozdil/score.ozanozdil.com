@@ -8,10 +8,24 @@
 
   type Mode = 'light' | 'dark';
 
+  interface Props {
+    ariaLabel?: string;
+    toLightLabel?: string;
+    toDarkLabel?: string;
+  }
+
+  let {
+    ariaLabel = 'Toggle theme',
+    toLightLabel = 'Switch to light theme',
+    toDarkLabel = 'Switch to dark theme',
+  }: Props = $props();
+
   const COLORS: Record<Mode, string> = { dark: '#101113', light: '#f8f7f4' };
 
   let mode = $state<Mode>('dark');
   let hazir = $state(false);
+
+  let currentLabel = $derived(hazir ? (mode === 'dark' ? toLightLabel : toDarkLabel) : ariaLabel);
 
   function systemMode(): Mode {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -98,16 +112,17 @@
 <button
   type="button"
   class="header-icon-btn"
-  title={hazir ? (mode === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç') : 'Tema değiştir'}
+  title={currentLabel}
+  aria-label={currentLabel}
   onclick={toggle}
 >
   <span class="tema-simge-koyu">
     <Sun class="w-4 h-4" aria-hidden="true" />
-    <span class="sr-only">Açık temaya geç</span>
+    <span class="sr-only">{toLightLabel}</span>
   </span>
   <span class="tema-simge-acik">
     <Moon class="w-4 h-4" aria-hidden="true" />
-    <span class="sr-only">Koyu temaya geç</span>
+    <span class="sr-only">{toDarkLabel}</span>
   </span>
 </button>
 
