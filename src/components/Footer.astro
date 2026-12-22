@@ -16,6 +16,7 @@ const columns = [
     title: dict.footer.indexHeading,
     links: [
       { href: '/', label: dict.nav.top100 },
+      { href: locale === 'tr' ? '/tara' : '/scan', label: dict.nav.scan },
       { href: methodologyPath(locale), label: dict.footer.methodology },
       { href: appealPath(locale), label: dict.footer.appeal },
       { href: '/llms.txt', label: 'llms.txt' },

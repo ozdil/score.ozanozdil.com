@@ -200,11 +200,14 @@ export function buildSitemapXml(
     `${origin}/metodoloji`,
     `${origin}/methodology`,
   );
+  const scanAlts = xhtmlAlternates(`${origin}/scan`, `${origin}/tara`, `${origin}/scan`);
 
   const urls: string[] = [
     `<url><loc>${escapeXml(`${origin}/`)}</loc>${homeLastmod}${homeAlts}</url>`,
     `<url><loc>${escapeXml(`${origin}/?lang=en`)}</loc>${homeLastmod}${homeAlts}</url>`,
     `<url><loc>${escapeXml(`${origin}/?lang=tr`)}</loc>${homeLastmod}${homeAlts}</url>`,
+    `<url><loc>${escapeXml(`${origin}/scan`)}</loc>${scanAlts}</url>`,
+    `<url><loc>${escapeXml(`${origin}/tara`)}</loc>${scanAlts}</url>`,
     `<url><loc>${escapeXml(`${origin}/metodoloji`)}</loc>${methAlts}</url>`,
     `<url><loc>${escapeXml(`${origin}/methodology`)}</loc>${methAlts}</url>`,
   ];
@@ -260,6 +263,8 @@ export function buildLlmsTxt(
     '',
     '## Core Pages',
     `- [Leaderboard / İlk 100](${origin}/): Ranked web quality scores (English & Turkish).`,
+    `- [On-demand Scan (EN)](${origin}/scan): 1 Buy Me a Coffee = 1 live scan credit (request-code verified).`,
+    `- [Anlık Tarama (TR)](${origin}/tara): 1 kahve = 1 canlı tarama hakkı (kod doğrulamalı).`,
     `- [Methodology (EN)](${origin}/methodology): Scoring rubric v${SCORING_VERSION}, penalty caps, viewports, cookie banner rules, and OzanScoreBot opt-out.`,
     `- [Metodoloji (TR)](${origin}/metodoloji): Puanlama rubriği v${SCORING_VERSION}, ceza tavanları, görünüm alanları ve kapsam dışı bırakma kuralları.`,
     `- [Full Knowledge Base (llms-full.txt)](${origin}/llms-full.txt): Detailed rubric penalty table and per-site metadata.`,

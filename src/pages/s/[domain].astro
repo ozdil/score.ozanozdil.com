@@ -13,6 +13,7 @@ import {
 import { appealPath, formatScore, formatUtcDateTime } from '../../lib/format.ts';
 import { buildReportJsonLd, guvenliJsonLd } from '../../lib/seo.ts';
 import type { D1LikeDatabase, Locale, ScanRow } from '../../lib/types.ts';
+import { isCodeAuthorizedForPrivateSite } from '../../worker/bmc.ts';
 
 export const prerender = false;
 
@@ -50,6 +51,11 @@ if (!canonical) {
 }
 
 const site = canonical ? await getSiteByDomain(runtimeEnv.DB, canonical) : null;
+const requestCodeParam = Astro.url.searchParams.get('code');
+const privateAuthorized =
+  site && site.status !== 'removed' && site.is_published !== 1 && requestCodeParam
+    ? await isCodeAuthorizedForPrivateSite(runtimeEnv.DB, site.id, requestCodeParam)
+    : false;
 
 type ViewMode = 'not_found' | 'removed' | 'non_active' | 'scored';
 let viewMode: ViewMode = 'not_found';
@@ -65,19 +71,25 @@ if (!site) {
   Astro.response.status = 410;
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   Astro.response.headers.set('Cache-Control', 'no-store');
-} else if (site.is_published !== 1) {
+} else if (site.is_published !== 1 && !privateAuthorized) {
   viewMode = 'not_found';
   Astro.response.status = 404;
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   Astro.response.headers.set('Cache-Control', 'no-store');
 } else if (site.status === 'active' || site.status === 'stale') {
   viewMode = 'scored';
-  if (site.status === 'stale') {
+  if (privateAuthorized) {
+    Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    Astro.response.headers.set('Cache-Control', 'no-store');
+  } else if (site.status === 'stale') {
     Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
   }
 } else {
   viewMode = 'non_active';
-  Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
+  Astro.response.headers.set('X-Robots-Tag', privateAuthorized ? 'noindex, nofollow' : 'noindex, follow');
+  if (privateAuthorized) {
+    Astro.response.headers.set('Cache-Control', 'no-store');
+  }
 }
 
 let validScans: ScanRow[] = [];

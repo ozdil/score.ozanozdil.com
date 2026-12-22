@@ -553,13 +553,18 @@
       {:else if hasSearched}
         <div class="lookup-empty">
           <p>{dict.hero.searchNoResults}</p>
-          <button
-            type="button"
-            class="dugme dugme-ikincil lookup-empty-cta"
-            onclick={() => openSuggestDialog(query)}
-          >
-            {dict.hero.openSuggest}
-          </button>
+          <div class="lookup-empty-actions">
+            <a href={locale === 'tr' ? '/tara' : '/scan'} class="dugme lookup-empty-cta">
+              {dict.scanPage.ctaShort}
+            </a>
+            <button
+              type="button"
+              class="dugme dugme-ikincil lookup-empty-cta"
+              onclick={() => openSuggestDialog(query)}
+            >
+              {dict.hero.openSuggest}
+            </button>
+          </div>
         </div>
       {/if}
     </div>
@@ -891,8 +896,16 @@
     margin: 0;
   }
 
+  .lookup-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
   .lookup-empty-cta {
     cursor: pointer;
+    text-decoration: none;
   }
 
   /* Native modal <dialog> */

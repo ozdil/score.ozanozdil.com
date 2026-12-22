@@ -1,0 +1,68 @@
+---
+import { env } from 'cloudflare:workers';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SayfaBasi from '../components/SayfaBasi.astro';
+import ScanCheckout from '../components/svelte/ScanCheckout.svelte';
+import { resolveLocale, t } from '../i18n/index.ts';
+import type { Locale } from '../lib/types.ts';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const runtimeEnv = env as unknown as {
+  TURNSTILE_SITE_KEY?: string;
+  CONTACT_EMAIL?: string;
+};
+
+const headerLocale = Astro.request.headers.get('x-score-locale');
+const locale: Locale =
+  headerLocale === 'tr' || headerLocale === 'en'
+    ? headerLocale
+    : resolveLocale(
+        Astro.url,
+        Astro.request.headers.get('Cookie'),
+        Astro.request.headers.get('Accept-Language'),
+      );
+
+const dict = t(locale);
+const initialCode = Astro.url.searchParams.get('code') ?? '';
+const initialUrl = Astro.url.searchParams.get('url') ?? '';
+const turnstileSiteKey = (runtimeEnv.TURNSTILE_SITE_KEY ?? '').trim();
+const contactEmail = (runtimeEnv.CONTACT_EMAIL ?? '').trim() || undefined;
+---
+
+<BaseLayout
+  title={`${dict.scanPage.title} — ${dict.meta.siteName}`}
+  description={dict.scanPage.subtitle}
+  locale={locale}
+  currentPath="/scan"
+  image="/og-default.png"
+  imageAlt={`${dict.scanPage.title} — ${dict.meta.siteName}`}
+  includeTurnstile={true}
+  maxWidthClass="max-w-4xl"
+  contactEmail={contactEmail}
+>
+  <section class="sayfa scan-page">
+    <SayfaBasi
+      ust={dict.scanPage.eyebrow}
+      baslik={dict.scanPage.title}
+      giris={dict.scanPage.subtitle}
+      geri={{ href: '/', ad: dict.report.backToLeaderboard }}
+    />
+    <ScanCheckout
+      client:load
+      locale={locale}
+      turnstileSiteKey={turnstileSiteKey}
+      initialCode={initialCode}
+      initialUrl={initialUrl}
+    />
+  </section>
+</BaseLayout>
+
+<style>
+  .scan-page {
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+</style>

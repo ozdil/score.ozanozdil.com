@@ -14,9 +14,15 @@ const dict = t(locale);
 const normalizedPath = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : '/';
 const methodHref = methodologyPath(locale);
 const appealHref = appealPath(locale);
+const scanHref = locale === 'tr' ? '/tara' : '/scan';
 
 const navItems = [
   { href: '/', label: dict.nav.top100, match: (p: string) => p === '/' },
+  {
+    href: scanHref,
+    label: dict.nav.scan,
+    match: (p: string) => p === '/scan' || p === '/tara',
+  },
   {
     href: methodHref,
     label: dict.nav.methodology,

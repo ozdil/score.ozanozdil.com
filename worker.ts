@@ -27,6 +27,14 @@ import { handleAdminApi } from './src/worker/api-admin.ts';
 import { handlePublicApi } from './src/worker/api-public.ts';
 import { verifyAdminRequest, type AuthEnv } from './src/worker/auth.ts';
 import { renderBadgeSvg } from './src/worker/badges.ts';
+import {
+  cleanupExpiredPrivatePaidScans,
+  handleBmcWebhook,
+  handleCreateScanRequest,
+  handleGetScanRequestStatus,
+  handleRedeemScanCredit,
+  processNextPaidScan,
+} from './src/worker/bmc.ts';
 import { buildEdgeCacheKey, getEdgeCache } from './src/worker/cache.ts';
 import { cspBasligi, CSP_RAPOR_YOLU, TRUSTED_TYPES_RAPOR_BASLIGI, yeniNonce } from './src/worker/csp.ts';
 import { serveMediaFromR2 } from './src/worker/media.ts';
@@ -53,6 +61,7 @@ export interface Env extends AuthEnv {
   TURNSTILE_SITE_KEY?: string;
   CONTACT_EMAIL?: string;
   TURNSTILE_SECRET_KEY?: string;
+  BMC_WEBHOOK_SECRET?: string;
   IP_HASH_SALT?: string;
 }
 
@@ -215,7 +224,13 @@ function isAppealPageRoute(pLower: string): boolean {
 
 function isTurnstileRoute(pLower: string): boolean {
   const trimmed = trimTrailingSlash(pLower);
-  return trimmed === '/' || trimmed === '/itiraz' || trimmed === '/appeal';
+  return (
+    trimmed === '/' ||
+    trimmed === '/itiraz' ||
+    trimmed === '/appeal' ||
+    trimmed === '/tara' ||
+    trimmed === '/scan'
+  );
 }
 
 function isCacheableHtmlRoute(pLower: string): boolean {
@@ -226,7 +241,9 @@ function isCacheableHtmlRoute(pLower: string): boolean {
     trimmed === '/api' ||
     trimmed.startsWith('/api/') ||
     trimmed === '/itiraz' ||
-    trimmed === '/appeal'
+    trimmed === '/appeal' ||
+    trimmed === '/tara' ||
+    trimmed === '/scan'
   ) {
     return false;
   }
@@ -435,16 +452,34 @@ export async function handleRequest(
 
     // API dispatch (custom apiHandler takes precedence for tests/overrides)
     if (pLower === '/api' || pLower.startsWith('/api/')) {
-      const apiRes = deps.apiHandler
-        ? await deps.apiHandler(request, env, ctx)
-        : isAdminApi
-          ? await handleAdminApi(request, env, {
-              fetchImpl: deps.fetchImpl,
-              engineFactory: deps.engineFactory,
-            })
-          : await handlePublicApi(request, env, {
-              fetchImpl: deps.fetchImpl,
-            });
+      const apiPath = trimTrailingSlash(pLower);
+      const bmcDeps = {
+        fetchImpl: deps.fetchImpl,
+        engineFactory: deps.engineFactory,
+        waitUntil: ctx?.waitUntil ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
+      };
+      let apiRes: Response | null;
+      if (deps.apiHandler) {
+        apiRes = await deps.apiHandler(request, env, ctx);
+      } else if (isAdminApi) {
+        apiRes = await handleAdminApi(request, env, {
+          fetchImpl: deps.fetchImpl,
+          engineFactory: deps.engineFactory,
+        });
+      } else if (apiPath === '/api/webhooks/bmc') {
+        apiRes = await handleBmcWebhook(request, env, bmcDeps);
+      } else if (apiPath === '/api/scan-request') {
+        apiRes = await handleCreateScanRequest(request, env, bmcDeps);
+      } else if (apiPath === '/api/scan-request/redeem') {
+        apiRes = await handleRedeemScanCredit(request, env, bmcDeps);
+      } else if (/^\/api\/scan-request\/([^/]+)$/.test(apiPath)) {
+        const codeMatch = /^\/api\/scan-request\/([^/]+)$/.exec(apiPath)!;
+        apiRes = await handleGetScanRequestStatus(request, codeMatch[1]!, env);
+      } else {
+        apiRes = await handlePublicApi(request, env, {
+          fetchImpl: deps.fetchImpl,
+        });
+      }
       if (apiRes) {
         const headers = new Headers(apiRes.headers);
         applyBaseSecurityHeaders(headers);
@@ -624,7 +659,30 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
     ): Promise<void> {
       try {
         const summary = await runCronTick(env, { engineFactory: deps.engineFactory });
-        console.log(JSON.stringify({ event: 'cron_complete', processed: summary.processed }));
+        let paidRan = false;
+        let cleaned = 0;
+        try {
+          const paid = await processNextPaidScan(env, { engineFactory: deps.engineFactory });
+          paidRan = paid.ran;
+          const ttl = await cleanupExpiredPrivatePaidScans(env);
+          cleaned = ttl.cleaned;
+        } catch (bmcErr: unknown) {
+          // Safe fallback if a test database only applied migration 0001.
+          console.warn(
+            JSON.stringify({
+              event: 'cron_bmc_skip',
+              error: bmcErr instanceof Error ? bmcErr.message : String(bmcErr),
+            }),
+          );
+        }
+        console.log(
+          JSON.stringify({
+            event: 'cron_complete',
+            processed: summary.processed,
+            paidRan,
+            privateCleaned: cleaned,
+          }),
+        );
       } catch (err: unknown) {
         console.error(
           JSON.stringify({

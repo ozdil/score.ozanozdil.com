@@ -1196,5 +1196,14 @@ export async function handleAdminApi(
     return adminJson({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PATCH' });
   }
 
+  if (pathname === '/api/admin/bmc') {
+    if (request.method !== 'GET') {
+      return adminJson({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+    }
+    const { listAdminBmcOverview } = await import('./bmc.ts');
+    const overview = await listAdminBmcOverview(env.DB);
+    return adminJson(overview, 200);
+  }
+
   return adminJson({ error: 'not_found' }, 404);
 }

@@ -43,8 +43,10 @@ const siteOrigin = Astro.site || new URL('https://score.ozanozdil.com');
 const canonicalPath = currentPath.length > 1 ? currentPath.replace(/\/+$/, '') : '/';
 const isMethodology = canonicalPath === '/methodology' || canonicalPath === '/metodoloji';
 const isAppeal = canonicalPath === '/appeal' || canonicalPath === '/itiraz';
+const isScan = canonicalPath === '/scan' || canonicalPath === '/tara';
 const langParam = Astro.url.searchParams.get('lang');
-const isExplicitLang = !isMethodology && !isAppeal && (langParam === 'en' || langParam === 'tr');
+const isExplicitLang =
+  !isMethodology && !isAppeal && !isScan && (langParam === 'en' || langParam === 'tr');
 const canonicalURL = isExplicitLang
   ? new URL(`${canonicalPath}?lang=${langParam}`, siteOrigin)
   : new URL(canonicalPath, siteOrigin);
@@ -55,17 +57,23 @@ const altEnURL = isMethodology
   ? new URL('/methodology', siteOrigin)
   : isAppeal
     ? new URL('/appeal', siteOrigin)
-    : new URL(`${canonicalPath}?lang=en`, siteOrigin);
+    : isScan
+      ? new URL('/scan', siteOrigin)
+      : new URL(`${canonicalPath}?lang=en`, siteOrigin);
 const altTrURL = isMethodology
   ? new URL('/metodoloji', siteOrigin)
   : isAppeal
     ? new URL('/itiraz', siteOrigin)
-    : new URL(`${canonicalPath}?lang=tr`, siteOrigin);
+    : isScan
+      ? new URL('/tara', siteOrigin)
+      : new URL(`${canonicalPath}?lang=tr`, siteOrigin);
 const xDefaultURL = isMethodology
   ? new URL('/methodology', siteOrigin)
   : isAppeal
     ? new URL('/appeal', siteOrigin)
-    : new URL(canonicalPath, siteOrigin);
+    : isScan
+      ? new URL('/scan', siteOrigin)
+      : new URL(canonicalPath, siteOrigin);
 
 const ogLocale = locale === 'tr' ? 'tr_TR' : 'en_US';
 const ogLocaleAlt = locale === 'tr' ? 'en_US' : 'tr_TR';
