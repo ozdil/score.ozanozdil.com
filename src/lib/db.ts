@@ -13,8 +13,10 @@ import type {
   SaveScanGroupInput,
   ScanJobRequestedBy,
   ScanJobRow,
+  ScanJobState,
   ScanRow,
   ScoreHistoryRow,
+  SiteCategory,
   SiteRow,
   SiteStatus,
   SuggestionRow,
@@ -1287,4 +1289,216 @@ export async function setMeta(
     .bind(key, value)
     .run();
 }
+
+export interface ListAllSitesFilters {
+  status?: SiteStatus;
+  category?: SiteCategory;
+  limit?: number;
+}
+
+export interface UpdateSitePatch {
+  display_name?: string;
+  category?: SiteCategory;
+  country?: string;
+  homepage_url?: string;
+  sample_url?: string | null;
+  is_published?: boolean | 0 | 1;
+  is_featured_top100?: boolean | 0 | 1;
+  status?: SiteStatus;
+  next_scan_at?: string | null;
+}
+
+export interface DeleteSiteResult {
+  deleted: boolean;
+  domain: string | null;
+  r2KeysToDelete: string[];
+}
+
+export async function listAllSites(
+  db: D1LikeDatabase,
+  filters: ListAllSitesFilters = {},
+): Promise<SiteRow[]> {
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+
+  if (filters.status) {
+    clauses.push('status = ?');
+    params.push(filters.status);
+  }
+  if (filters.category) {
+    clauses.push('category = ?');
+    params.push(filters.category);
+  }
+
+  const limit = clampLimit(filters.limit, 500, 1000);
+  params.push(limit);
+
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+  const result = await db
+    .prepare(`SELECT * FROM sites ${where} ORDER BY domain ASC LIMIT ?`)
+    .bind(...params)
+    .all<SiteRow>();
+  return result.results;
+}
+
+export async function updateSiteById(
+  db: D1LikeDatabase,
+  id: number,
+  patch: UpdateSitePatch,
+): Promise<SiteRow | null> {
+  const existing = await getSiteById(db, id);
+  if (!existing) {
+    return null;
+  }
+  if (existing.status === 'removed' || (await isOptedOut(db, existing.domain))) {
+    throw new OptedOutDomainError(existing.domain);
+  }
+  if (patch.status === 'removed') {
+    throw new Error('Use markSiteRemoved to remove a site');
+  }
+
+  const sets: string[] = [];
+  const params: unknown[] = [];
+
+  if (patch.display_name !== undefined) {
+    sets.push('display_name = ?');
+    params.push(patch.display_name.trim());
+  }
+  if (patch.category !== undefined) {
+    sets.push('category = ?');
+    params.push(patch.category);
+  }
+  if (patch.country !== undefined) {
+    sets.push('country = ?');
+    params.push(normalizeCountryCode(patch.country));
+  }
+  if (patch.homepage_url !== undefined) {
+    sets.push('homepage_url = ?');
+    params.push(patch.homepage_url.trim());
+  }
+  if (patch.sample_url !== undefined) {
+    sets.push('sample_url = ?');
+    params.push(patch.sample_url === null ? null : patch.sample_url.trim());
+  }
+  if (patch.is_published !== undefined) {
+    sets.push('is_published = ?');
+    params.push(patch.is_published ? 1 : 0);
+  }
+  if (patch.is_featured_top100 !== undefined) {
+    sets.push('is_featured_top100 = ?');
+    params.push(patch.is_featured_top100 ? 1 : 0);
+  }
+  if (patch.status !== undefined) {
+    sets.push('status = ?');
+    params.push(patch.status);
+  }
+  if (patch.next_scan_at !== undefined) {
+    sets.push('next_scan_at = ?');
+    params.push(patch.next_scan_at);
+  }
+
+  if (sets.length === 0) {
+    return existing;
+  }
+
+  sets.push("updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')");
+  params.push(id);
+
+  const updated = await db
+    .prepare(
+      `UPDATE sites SET ${sets.join(', ')} WHERE id = ? AND status != 'removed' RETURNING *`,
+    )
+    .bind(...params)
+    .first<SiteRow>();
+  if (!updated) {
+    const check = await getSiteById(db, id);
+    if (check && check.status === 'removed') {
+      throw new OptedOutDomainError(check.domain);
+    }
+    return null;
+  }
+  return updated;
+}
+
+export async function deleteSiteById(
+  db: D1LikeDatabase,
+  id: number,
+): Promise<DeleteSiteResult> {
+  const existing = await getSiteById(db, id);
+  if (!existing) {
+    return { deleted: false, domain: null, r2KeysToDelete: [] };
+  }
+
+  const keys = new Set<string>();
+  if (existing.og_image_key) {
+    keys.add(existing.og_image_key);
+  }
+  const screenshotKeys = await listSiteScreenshotKeys(db, id);
+  for (const key of screenshotKeys) {
+    keys.add(key);
+  }
+
+  const info = await db.prepare('DELETE FROM sites WHERE id = ?').bind(id).run();
+  return {
+    deleted: Number(info.meta?.changes ?? 0) > 0,
+    domain: existing.domain,
+    r2KeysToDelete: Array.from(keys),
+  };
+}
+
+export async function listRecentJobs(
+  db: D1LikeDatabase,
+  state?: ScanJobState,
+  limit = 100,
+): Promise<ScanJobRow[]> {
+  const safeLimit = clampLimit(limit, 100, 500);
+  if (state) {
+    const result = await db
+      .prepare(
+        `
+        SELECT *
+        FROM scan_jobs
+        WHERE state = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+      `,
+      )
+      .bind(state, safeLimit)
+      .all<ScanJobRow>();
+    return result.results;
+  }
+  const result = await db
+    .prepare(
+      `
+      SELECT *
+      FROM scan_jobs
+      ORDER BY created_at DESC, id DESC
+      LIMIT ?
+    `,
+    )
+    .bind(safeLimit)
+    .all<ScanJobRow>();
+  return result.results;
+}
+
+export async function getSuggestionById(
+  db: D1LikeDatabase,
+  id: number,
+): Promise<SuggestionRow | null> {
+  return db
+    .prepare('SELECT * FROM suggestions WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<SuggestionRow>();
+}
+
+export async function getAppealById(
+  db: D1LikeDatabase,
+  id: number,
+): Promise<AppealRow | null> {
+  return db
+    .prepare('SELECT * FROM appeals WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<AppealRow>();
+}
+
 

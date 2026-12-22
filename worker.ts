@@ -11,6 +11,8 @@ import {
   type CronEnv,
   type R2LikeBucket,
 } from './src/scanner/orchestrator.ts';
+import { handleAdminApi } from './src/worker/api-admin.ts';
+import { handlePublicApi } from './src/worker/api-public.ts';
 import { verifyAdminRequest, type AuthEnv } from './src/worker/auth.ts';
 import { escapeXml, renderBadgeSvg } from './src/worker/badges.ts';
 import { cspBasligi, TRUSTED_TYPES_RAPOR_BASLIGI, yeniNonce } from './src/worker/csp.ts';
@@ -413,22 +415,29 @@ export async function handleRequest(
       return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers });
     }
 
-    // API dispatch (wired in Task 8)
+    // API dispatch (custom apiHandler takes precedence for tests/overrides)
     if (pLower === '/api' || pLower.startsWith('/api/')) {
-      if (deps.apiHandler) {
-        const apiRes = await deps.apiHandler(request, env, ctx);
-        if (apiRes) {
-          const headers = new Headers(apiRes.headers);
-          applyBaseSecurityHeaders(headers);
-          if (!headers.has('Cache-Control')) {
-            headers.set('Cache-Control', 'no-store');
-          }
-          return new Response(apiRes.body, {
-            status: apiRes.status,
-            statusText: apiRes.statusText,
-            headers,
-          });
+      const apiRes = deps.apiHandler
+        ? await deps.apiHandler(request, env, ctx)
+        : isAdminApi
+          ? await handleAdminApi(request, env, {
+              fetchImpl: deps.fetchImpl,
+              engineFactory: deps.engineFactory,
+            })
+          : await handlePublicApi(request, env, {
+              fetchImpl: deps.fetchImpl,
+            });
+      if (apiRes) {
+        const headers = new Headers(apiRes.headers);
+        applyBaseSecurityHeaders(headers);
+        if (!headers.has('Cache-Control')) {
+          headers.set('Cache-Control', 'no-store');
         }
+        return new Response(apiRes.body, {
+          status: apiRes.status,
+          statusText: apiRes.statusText,
+          headers,
+        });
       }
       return jsonResponse({ error: 'not_found' }, 404);
     }
