@@ -319,12 +319,7 @@ export function createBrowserRunEngine(
       }
 
       let startUrl = targetUrl;
-      if (
-        !httpProbe.errorReason &&
-        httpProbe.httpStatus >= 200 &&
-        httpProbe.httpStatus < 400 &&
-        httpProbe.finalUrl
-      ) {
+      if (!httpProbe.errorReason && httpProbe.finalUrl) {
         try {
           startUrl = assertSafePublicUrl(httpProbe.finalUrl).toString();
         } catch (err) {
@@ -487,6 +482,24 @@ export function createBrowserRunEngine(
             outcome: 'blocked_waf',
             errorReason: wafReason,
             wafReason,
+            scanRegion,
+            metrics: null,
+            annotations: [],
+            screenshotBytes: null,
+            screenshotContentType: null,
+            durationMs: Date.now() - startedAt,
+          };
+        }
+
+        if (httpStatus >= 300 && httpStatus < 400) {
+          return {
+            viewport,
+            targetUrl,
+            finalUrl,
+            httpStatus,
+            outcome: httpProbe.wafReason ? 'blocked_waf' : 'error',
+            errorReason: httpProbe.wafReason ?? `unfollowed_redirect_${httpStatus}`,
+            wafReason: httpProbe.wafReason,
             scanRegion,
             metrics: null,
             annotations: [],
