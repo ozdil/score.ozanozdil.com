@@ -1,0 +1,2 @@
+# Astro emits LF; CSP script hashes are computed from source text
+* text=auto eol=lf

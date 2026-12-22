@@ -1,0 +1,2218 @@
+@import "tailwindcss" source("..");
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   JETBRAINSMONO NERD FONT (Nerd Fonts 3.5.1, JetBrains Mono 2.304 tabanlı, OFL-1.1)
+   Kaynak: https://github.com/ryanoasis/nerd-fonts/releases (JetBrainsMono.zip)
+   Bu bölüm scripts/mono-alt-kumesi.py ile üretilir; elle değiştirmeyin.
+   Yalnızca sitede kullanılan 400–700 ağırlıkları tutulur; her kesit iki dosyadır: "-tr"
+   (Latin-1, Türkçe, noktalama, ok, kutu çizgisi; her sayfada iner, ~35 KB) ve "-ek"
+   (geri kalan harf ve simgeler; yalnızca sayfada böyle bir karakter varsa iner).
+   ========================================================================== */
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Regular-tr.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Regular-ek.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Italic-tr.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Italic-ek.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Medium-tr.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Medium-ek.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-MediumItalic-tr.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-MediumItalic-ek.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-SemiBold-tr.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-SemiBold-ek.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-SemiBoldItalic-tr.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-SemiBoldItalic-ek.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Bold-tr.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Bold-ek.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-BoldItalic-tr.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2190-21FF, U+2212, U+2215, U+2500-257F, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-BoldItalic-ek.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0134-0151, U+0154-015D, U+0160-017F, U+018F-0190, U+0192, U+019B, U+01A0-01A1, U+01AF-01B0, U+01CD-01CE, U+01D0, U+01D2, U+01D4, U+01D6, U+01D8, U+01DA, U+01DC, U+01E6-01E7, U+01EA-01EB, U+01F4-01F5, U+01FC-01FF, U+0218-021B, U+0232-0233, U+0237, U+0259, U+02B9-02BA, U+02C7, U+02C9, U+02D8-02D9, U+02DB, U+02DD, U+02F3, U+02F7, U+0300-0303, U+0306-0307, U+0309-030C, U+030F, U+0312, U+031B, U+0323, U+0325-0328, U+0336-0338, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CF, U+03D5-03D7, U+0401-040C, U+040E-044F, U+0451-045C, U+045E-045F, U+0490-0493, U+049A-049B, U+04A2-04A3, U+04AE-04B1, U+04B6-04B7, U+04BA-04BB, U+04D8-04D9, U+04DC-04DF, U+04E4-04E9, U+04F4-04F5, U+0AEA, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-207A, U+207C, U+2080-2089, U+20AB, U+20AE, U+20B4, U+20BD, U+20BF, U+2102, U+210D, U+2113, U+2115-2116, U+2119-211A, U+211D, U+2124, U+212E, U+2140, U+218A-218B, U+2200-220C, U+220E-2211, U+2213, U+2218-221A, U+221E, U+2223-2225, U+2227-222B, U+2234-2239, U+223C, U+223E, U+2243, U+2245, U+2247-2249, U+224B, U+224D, U+2254, U+2257, U+225F-2265, U+226A-2273, U+227A-227C, U+2282-2289, U+228E-2299, U+229B-22A5, U+22B4, U+22B8, U+22BB-22BD, U+22C2-22C4, U+22C6, U+22C8-22CA, U+22CE, U+22D0, U+22E2, U+22EE-22F1, U+2302-2305, U+2308-230B, U+2318, U+231C-231F, U+2324-2326, U+2328, U+232B, U+2336-237A, U+2389-238B, U+2395, U+239B-23AD, U+23CE, U+23FB-23FE, U+2400-2421, U+2423-2424, U+2580-25A1, U+25AA-25AB, U+25B2-25CC, U+25CE-25CF, U+25D4-25D5, U+25E6-25EB, U+25EF, U+25F6, U+2630, U+2665, U+266D, U+266F, U+2687, U+26A0-26A1, U+2713, U+2715, U+2717, U+2736, U+276C-2771, U+2794, U+279C-279E, U+27C5-27C6, U+27DC, U+27E6-27EB, U+27F5-27F7, U+2800-28FF, U+2916, U+294A, U+2987-2988, U+2A00, U+2A05-2A06, U+2B58, U+FE62, U+FF5B, U+FF5D, U+16910, U+1D538-1D539, U+1D53B-1D53E, U+1D540-1D544, U+1D546, U+1D54A-1D550, U+1D552-1D56B;
+}
+
+/* ==========================================================================
+   SOURCE SERIF 4 (Adobe, OFL-1.1; değişken: ağırlık 200-900 + optik boyut)
+   Okuma yazı tipi: başlıklar ve uzun metin. Arayüz, üst bilgi ve kod JetBrains Mono'da kalır.
+   "tr" dosyası latin + Türkçe harfler (ğ, ş, İ, ı, ₺) içeren tek alt kümedir; Türkçe bir
+   sayfa yalnızca onu indirir. latin-ext dosyası Türkçe dışındaki harfler için yedekte durur.
+   Yeniden üretmek: scripts/yazi-tipi-alt-kumesi.sh
+   ========================================================================== */
+/* Serif gelene kadar kullanılan yerel yedek, genişliği Source Serif 4'e yakın olsun diye kalibre edilmiştir
+   (canlı Chrome PerformanceObserver FOUT ölçümü: 200-500 bandı 110% [>= 111% /projeler @ 1440px'te 0.212,
+   >= 112% @ 768px'te 0.412 CLS üretir; 110% tüm sayfa/genişliklerde <= 0.0006], 600-900 Display opsz
+   bandı 99%). ascent/descent-override, Source Serif 4'ün dikey ölçülerini (1,036 / 0,335 em) size-adjust'a
+   bölünmüş olarak verir. */
+@font-face {
+  font-family: "Source Serif 4 Yedek";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("Tinos");
+  font-weight: 200 500;
+  size-adjust: 110%;
+  ascent-override: 94.18%;
+  descent-override: 30.45%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Source Serif 4 Yedek";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Liberation Serif Bold"), local("Tinos Bold");
+  font-weight: 600 900;
+  size-adjust: 99%;
+  ascent-override: 104.65%;
+  descent-override: 33.84%;
+  line-gap-override: 0%;
+}
+/* JetBrains Mono için metrik kalibreli yerel yedek (ch=0.600, asc=1.02em, desc=0.30em) */
+@font-face {
+  font-family: "JetBrains Mono Yedek";
+  src: local("DejaVu Sans Mono"), local("Liberation Mono"), local("Menlo"), local("Consolas"), local("Courier New");
+  font-weight: 400 700;
+  size-adjust: 99.7%;
+  ascent-override: 102.3%;
+  descent-override: 30.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4/source-serif-4-tr-opsz-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4/source-serif-4-latin-ext-opsz-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0132-0151, U+0154-015D, U+0160-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20B9, U+20BB-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4/source-serif-4-tr-opsz-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+0152-0153, U+015E-015F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+20BA, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4/source-serif-4-latin-ext-opsz-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0100-011D, U+0120-012F, U+0132-0151, U+0154-015D, U+0160-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20B9, U+20BB-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@theme {
+  --font-sans: "JetBrainsMono Nerd Font", "JetBrains Mono Yedek", "JetBrains Mono", monospace;
+  --font-serif: "Source Serif 4", "Source Serif 4 Yedek", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono Yedek", "JetBrains Mono", monospace;
+}
+
+/* ==========================================================================
+   AÇIK / KOYU TEMA
+   <html> üzerindeki .dark ya da .light sınıfı seçer (BaseLayout + ThemeToggle).
+   ========================================================================== */
+
+:root {
+  --font-ui: "JetBrainsMono Nerd Font", "JetBrains Mono Yedek", "JetBrains Mono", monospace;
+  --font-code: "JetBrainsMono Nerd Font", "JetBrains Mono Yedek", "JetBrains Mono", monospace;
+  /* Okuma: başlıklar ve gövde metni. Serif gelene kadar ölçüsü ayarlanmış yerel yedek (yukarıda). */
+  --font-prose: "Source Serif 4", "Source Serif 4 Yedek", "Iowan Old Style", Georgia, serif;
+  /* Akışkan tip ölçeği (320 → 1440 px arası doğrusal) */
+  --step--1: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+  --step-0: clamp(1.0625rem, 1.02rem + 0.2vw, 1.1875rem);
+  --step-1: clamp(1.25rem, 1.16rem + 0.45vw, 1.5rem);
+  --step-2: clamp(1.5rem, 1.33rem + 0.85vw, 2rem);
+  --step-3: clamp(2rem, 1.66rem + 1.7vw, 3rem);
+  --step-4: clamp(2.5rem, 1.9rem + 3vw, 4.25rem);
+  /* Ölçüler em ile: ch yazı tipine bağlı (serif yüklenmeden önceki yedekte "0" daha geniş), em değil.
+     Böylece serif geç gelince satır kırılması ve sütun genişliği değişmez (CLS). 1ch ≈ 0,5em. */
+  --olcu: 34em;
+  /* Boşluk ölçeği: 4/8 px ızgarası. Bileşenler sayı yerine bunları kullanır. */
+  --bosluk-1: 0.25rem;
+  --bosluk-2: 0.5rem;
+  --bosluk-3: 0.75rem;
+  --bosluk-4: 1rem;
+  --bosluk-5: 1.5rem;
+  --bosluk-6: 2rem;
+  --bosluk-7: 2.5rem;
+  --bosluk-8: 3rem;
+  /* Anlamlı boşluklar: sayfanın üstü, büyük bölümler arası, başlık ile içerik arası */
+  --bosluk-sayfa-ust: var(--bosluk-4);
+  --bosluk-bolum: var(--bosluk-7);
+  --bosluk-blok: var(--bosluk-5);
+  /* Etkileşim hedefi alt sınırı (WCAG 2.5.8): fare 24px, dokunmatik 44px */
+  --target-size: 24px;
+  color-scheme: light dark;
+  accent-color: var(--accent-color);
+}
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+@media (min-width: 640px) {
+  :root {
+    --bosluk-sayfa-ust: var(--bosluk-6);
+    --bosluk-bolum: var(--bosluk-8);
+    --bosluk-blok: var(--bosluk-6);
+  }
+}
+
+/* İç sayfaların gövdesi: üstte ve altta aynı boşluk, bölümler arasında tek aralık.
+   .sayfa-sik: başlık ile tek bir liste ya da ızgara arasında daha kısa aralık. */
+.sayfa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bosluk-bolum);
+  padding-block: var(--bosluk-sayfa-ust);
+}
+.sayfa-sik {
+  gap: var(--bosluk-blok);
+}
+/* Esnek kutu öğesinin içindeki kenar boşlukları aralıkla birleşmez (margin collapse yok);
+   yazı gövdesinin ilk ve son öğesinin dış boşluğu aralığa eklenmesin */
+.sayfa .markdown-body > :first-child {
+  margin-top: 0;
+}
+.sayfa .markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Renkler: nötr "karanlık oda" grileri ve tek vurgu rengi (sıcak kehribar / pas).
+   Fotoğraflar renk taşısın diye arayüz neredeyse renksiz; vurgu yalnızca odak, etkin
+   bağlantı ve küçük işaretlerde. Tüm metin renkleri zeminde WCAG AA (4.5:1) üstü,
+   etkileşimli sınırlar ve kaydırma çubuğu WCAG 1.4.11 (>= 3:1) üstü.
+   Temel bildirim `color-scheme: light dark` ve `light-dark()` ile JS olmadan da sistem
+   tercihini izler; kullanıcı seçimi `<meta name="color-scheme">` üzerinden yansıtılır. */
+:root {
+  --canvas-bg: light-dark(#f8f7f4, #101113);
+  --surface-bg: light-dark(#ffffff, #16171a);
+  --surface-subtle: light-dark(#f1efeb, #1b1c20);
+  --surface-hover: light-dark(#e9e6e1, #232429);
+  --surface-overlay: light-dark(rgba(255, 255, 255, 0.94), rgba(22, 23, 26, 0.92));
+  --border-color: light-dark(#e2dfd9, #26282d);
+  --border-hover: light-dark(#c9c5bd, #3a3d44);
+  --control-border: light-dark(#76736d, #6b6f78);
+  --scrollbar-thumb: light-dark(#76736d, #6b6f78);
+  --scrollbar-track: light-dark(#f1efeb, #16171a);
+  --text-title: light-dark(#141414, #f4f4f2);
+  --text-main: light-dark(#2a2a2c, #d5d6d9);
+  --text-muted: light-dark(#56565b, #a2a5ab);
+  --text-subtle: light-dark(#66666b, #8a8d94);
+  --accent-color: light-dark(#a4471d, #f0a35e);
+  --accent-subtle: light-dark(rgba(164, 71, 29, 0.08), rgba(240, 163, 94, 0.12));
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --control-border: light-dark(#141414, #f4f4f2);
+    --scrollbar-thumb: light-dark(#000000, #ffffff);
+    --scrollbar-track: light-dark(#ffffff, #000000);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+html.dark {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+html.light {
+  color-scheme: light;
+}
+
+@supports not (color: light-dark(#000, #fff)) {
+  :root,
+  html.dark {
+    --canvas-bg: #101113;
+    --surface-bg: #16171a;
+    --surface-subtle: #1b1c20;
+    --surface-hover: #232429;
+    --surface-overlay: rgba(22, 23, 26, 0.92);
+    --border-color: #26282d;
+    --border-hover: #3a3d44;
+    --control-border: #6b6f78;
+    --scrollbar-thumb: #6b6f78;
+    --scrollbar-track: #16171a;
+    --text-main: #d5d6d9;
+    --text-title: #f4f4f2;
+    --text-muted: #a2a5ab;
+    --text-subtle: #8a8d94;
+    --accent-color: #f0a35e;
+    --accent-subtle: rgba(240, 163, 94, 0.12);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not(.dark) {
+      --canvas-bg: #f8f7f4;
+      --surface-bg: #ffffff;
+      --surface-subtle: #f1efeb;
+      --surface-hover: #e9e6e1;
+      --surface-overlay: rgba(255, 255, 255, 0.94);
+      --border-color: #e2dfd9;
+      --border-hover: #c9c5bd;
+      --control-border: #76736d;
+      --scrollbar-thumb: #76736d;
+      --scrollbar-track: #f1efeb;
+      --text-title: #141414;
+      --text-main: #2a2a2c;
+      --text-muted: #56565b;
+      --text-subtle: #66666b;
+      --accent-color: #a4471d;
+      --accent-subtle: rgba(164, 71, 29, 0.08);
+    }
+  }
+  html.light {
+    --canvas-bg: #f8f7f4;
+    --surface-bg: #ffffff;
+    --surface-subtle: #f1efeb;
+    --surface-hover: #e9e6e1;
+    --surface-overlay: rgba(255, 255, 255, 0.94);
+    --border-color: #e2dfd9;
+    --border-hover: #c9c5bd;
+    --control-border: #76736d;
+    --scrollbar-thumb: #76736d;
+    --scrollbar-track: #f1efeb;
+    --text-title: #141414;
+    --text-main: #2a2a2c;
+    --text-muted: #56565b;
+    --text-subtle: #66666b;
+    --accent-color: #a4471d;
+    --accent-subtle: rgba(164, 71, 29, 0.08);
+  }
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border-color, currentColor);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+    max-width: 100%;
+    font-family: var(--font-ui);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--canvas-bg) !important;
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    max-width: 100%;
+    min-block-size: 100dvh;
+    overflow-wrap: break-word;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    body {
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+  }
+
+  html.tema-gecis,
+  html.tema-gecis * {
+    transition: none !important;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-ui);
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    color: var(--text-title);
+  }
+
+  p, blockquote, li {
+    font-family: var(--font-ui);
+    text-wrap: pretty;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  pre code {
+    overflow-wrap: normal;
+  }
+}
+
+/* Shiki v4.5 Dual-Theme (github-light / github-dark) dynamic theme bindings */
+html.dark .astro-code,
+html.dark .astro-code span {
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .astro-code,
+  :root:not(.light) .astro-code span {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+    font-style: var(--shiki-dark-font-style) !important;
+    font-weight: var(--shiki-dark-font-weight) !important;
+    text-decoration: var(--shiki-dark-text-decoration) !important;
+  }
+}
+
+html.light .astro-code {
+  background-color: var(--surface-subtle) !important;
+  border-color: var(--border-color) !important;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.dark) .astro-code {
+    background-color: var(--surface-subtle) !important;
+    border-color: var(--border-color) !important;
+  }
+}
+
+/* Ağırlık sırası (katmansız kurallar Tailwind yardımcılarının önüne geçer):
+   sayfa başlığı h1 Bold 700, bölüm başlıkları SemiBold 600, ara başlık Medium 500,
+   gövde Regular 400, vurgu italik, kalın metin Bold 700.
+   Kod bitişikleri (->, !=, ===) yalnızca kodda açık; düz yazıda kapalı. */
+h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+body {
+  font-variant-ligatures: no-contextual;
+}
+code, pre, kbd, samp {
+  font-variant-ligatures: contextual;
+}
+em, i, cite {
+  font-style: italic;
+}
+b, strong {
+  font-weight: 700;
+}
+figcaption {
+  font-style: italic;
+}
+em code, i code, figcaption code {
+  font-style: normal;
+}
+
+/* Tema uyumlu kaydırma çubuğu (WCAG 1.4.11 >= 3:1; evrensel * ve scrollbar-width: thin yok) */
+@supports (scrollbar-color: auto) {
+  html,
+  .markdown-body pre,
+  .markdown-body .table-wrapper,
+  .yan-icindekiler-ic {
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  html::-webkit-scrollbar,
+  .markdown-body pre::-webkit-scrollbar,
+  .markdown-body .table-wrapper::-webkit-scrollbar,
+  .yan-icindekiler-ic::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  html::-webkit-scrollbar-track,
+  .markdown-body pre::-webkit-scrollbar-track,
+  .markdown-body .table-wrapper::-webkit-scrollbar-track,
+  .yan-icindekiler-ic::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  html::-webkit-scrollbar-thumb,
+  .markdown-body pre::-webkit-scrollbar-thumb,
+  .markdown-body .table-wrapper::-webkit-scrollbar-thumb,
+  .yan-icindekiler-ic::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 6px;
+    border: 2px solid var(--scrollbar-track);
+  }
+}
+
+/* Normalized Editorial Prose & Typography (Monochrome Clean & Fast) */
+.markdown-body {
+  font-family: var(--font-prose);
+  font-size: var(--step-0);
+  line-height: 1.7;
+  color: var(--text-main);
+  letter-spacing: 0;
+  font-variant-ligatures: common-ligatures;
+}
+
+.markdown-body h1 {
+  font-size: 1.85rem;
+  font-weight: 700;
+  margin-top: 2.5rem;
+  margin-bottom: 1.25rem;
+  line-height: 1.3;
+  color: var(--text-title);
+}
+
+.markdown-body h2 {
+  font-size: var(--step-2);
+  font-weight: 600;
+  margin-top: 3rem;
+  margin-bottom: 1rem;
+  line-height: 1.2;
+  color: var(--text-title);
+}
+
+.markdown-body h3 {
+  font-size: var(--step-1);
+  font-weight: 600;
+  margin-top: 2.25rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.3;
+  color: var(--text-title);
+}
+
+.markdown-body h4 {
+  font-size: var(--step-0);
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.4;
+  color: var(--text-title);
+}
+
+.markdown-body p {
+  margin-bottom: 1.2em;
+  color: var(--text-main);
+}
+
+.markdown-body ul {
+  list-style-type: square;
+  list-style-position: inside;
+  padding-left: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .markdown-body ul {
+    list-style-position: outside;
+    padding-left: 1.5rem;
+  }
+}
+
+.markdown-body ul > li::marker {
+  color: var(--text-subtle);
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+  list-style-position: inside;
+  padding-left: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .markdown-body ol {
+    list-style-position: outside;
+    padding-left: 1.5rem;
+  }
+}
+
+.markdown-body ol > li::marker {
+  color: var(--text-muted);
+}
+
+.markdown-body li {
+  margin-bottom: 0.4rem;
+  line-height: 1.7;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.markdown-body blockquote {
+  margin: 1.75rem 0;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  border-left: 3px solid var(--accent-color);
+  background-color: transparent;
+  color: var(--text-main);
+  font-size: 1em;
+  line-height: 1.65;
+  border-radius: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.markdown-body hr {
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  transition: border-color 0.2s ease;
+}
+
+.markdown-body pre {
+  padding: 1.15rem 1.25rem;
+  border-radius: 0.75rem;
+  background-color: var(--surface-bg) !important;
+  color: var(--text-main);
+  border: 1px solid var(--border-color) !important;
+  overflow-x: auto;
+  white-space: pre !important;
+  word-break: normal !important;
+  word-wrap: normal !important;
+  margin: 1.75rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  font-family: var(--font-code);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.markdown-body pre code {
+  white-space: pre !important;
+  word-break: normal !important;
+  word-wrap: normal !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+.markdown-body code:not(pre code) {
+  padding: 0.15em 0.45em;
+  margin: 0;
+  font-size: 0.85em;
+  background-color: var(--surface-subtle) !important;
+  border: 1px solid var(--border-color) !important;
+  color: var(--text-main) !important;
+  border-radius: 0.25rem;
+  font-family: var(--font-code);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* Tablo sarmalayıcısı (responsive-table + scrollability-affordance-hints):
+   Metni ve kenarlığı silikleştiren solma maskesi yerine kaydırma gölgesi; max-block-size ile thead sticky çalışır */
+.markdown-body .table-wrapper {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: min(70dvh, 36rem);
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 1.75rem 0;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  background:
+    linear-gradient(to right, var(--surface-bg) 35%, transparent) left / 1.75rem 100% no-repeat local,
+    linear-gradient(to left, var(--surface-bg) 35%, transparent) right / 1.75rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.56)), transparent) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.56)), transparent) right / 0.75rem 100% no-repeat scroll,
+    var(--surface-bg);
+}
+
+.markdown-body .table-wrapper table {
+  display: table !important;
+  width: 100%;
+  max-width: none;
+  overflow-x: visible !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+}
+
+.markdown-body table {
+  display: block !important;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  margin: 1.75rem 0;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  background-color: var(--surface-bg) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 0.75rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.markdown-body thead {
+  background-color: var(--surface-subtle) !important;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.markdown-body th {
+  background-color: var(--surface-subtle) !important;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-color) !important;
+  text-align: left;
+  text-wrap: balance;
+  font-weight: 600;
+  color: var(--text-title) !important;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.markdown-body td {
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--border-color) !important;
+  color: var(--text-main) !important;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.markdown-body tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.markdown-body tr:hover td {
+  background-color: var(--surface-hover) !important;
+}
+
+.markdown-body a {
+  color: var(--text-title);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-hover);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.markdown-body a:hover {
+  color: var(--accent-color);
+  text-decoration-color: currentColor;
+}
+
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-color);
+  margin: 2rem auto;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.15);
+}
+
+/* YouTube video kutusu (src/lib/video.ts): tıklanana kadar yalnızca başlık ve oynat işareti */
+.markdown-body .yt-video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 2rem 0;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-color);
+  background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--accent-color) 9%, var(--surface-subtle)), var(--surface-subtle));
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.markdown-body .yt-video[data-yon="dikey"] {
+  aspect-ratio: 9 / 16;
+  max-inline-size: 22rem;
+  margin-inline: auto;
+}
+
+.markdown-body .yt-video:hover {
+  border-color: var(--border-hover);
+}
+
+.markdown-body .yt-video .yt-ac {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.markdown-body .yt-video .yt-rozet {
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  letter-spacing: 0.03em;
+  color: var(--text-subtle);
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-bg);
+}
+
+.markdown-body .yt-video .yt-oynat {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  border: 2px solid var(--border-hover);
+  background: color-mix(in oklab, var(--canvas-bg) 55%, transparent);
+  position: relative;
+  transition: border-color 0.15s ease, transform 0.18s ease;
+}
+
+.markdown-body .yt-video .yt-oynat::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  transform: translate(-50%, -50%);
+  border-style: solid;
+  border-width: 0.7rem 0 0.7rem 1.15rem;
+  border-color: transparent transparent transparent var(--text-title);
+}
+
+.markdown-body .yt-video .yt-ac:hover .yt-oynat {
+  border-color: var(--accent-color);
+  transform: scale(1.05);
+}
+
+.markdown-body .yt-video .yt-baslik {
+  color: var(--text-title);
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: 36rem;
+}
+
+.markdown-body .yt-video .yt-not {
+  color: var(--text-subtle);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+@media (max-width: 639px) {
+  .markdown-body .yt-video .yt-oynat {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .markdown-body .yt-video .yt-not {
+    display: none;
+  }
+}
+
+.markdown-body .yt-video iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.markdown-body video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-color);
+  margin: 2rem auto;
+  background: #0b0c0e;
+}
+
+.markdown-body strong {
+  font-weight: 700;
+  color: var(--text-title);
+}
+
+/* Klavye Focus Ring (Accessibility): !important kullanılmaz; bileşenler --focus-color ile kendi yüzeyine uyarlayabilir */
+:where(:focus-visible) {
+  outline: 2px solid var(--focus-color, var(--accent-color));
+  outline-offset: 2px;
+}
+
+/* No scrollbar utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Mobil ve Dokunmatik Ekran Optimizasyonları (WCAG 2.5.8 & Modern Web Guidance) */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  [role="menuitem"],
+  input[type="button"],
+  input[type="submit"],
+  select {
+    min-block-size: var(--target-size);
+    touch-action: manipulation;
+  }
+
+  header button,
+  header [role="button"],
+  #site-menu a,
+  #site-menu button {
+    min-block-size: var(--target-size);
+    min-inline-size: var(--target-size);
+  }
+}
+
+@media (max-width: 639px) {
+  /* iOS/Android mobil tarayıcılarda form odaklanmasında otomatik yakınlaştırmayı önlerken
+     kullanıcının sistem/tarayıcı yazı boyutu tercihini (rem) korur */
+  input:not([type]),
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: max(1rem, 1em) !important;
+  }
+
+  .markdown-body pre {
+    padding: 0.875rem 1rem;
+    font-size: 0.775rem;
+    border-radius: 0.625rem;
+    max-width: 100%;
+  }
+
+  .markdown-body h1 {
+    font-size: 1.55rem;
+    margin-top: 1.75rem;
+  }
+
+  .markdown-body h2 {
+    font-size: 1.275rem;
+    margin-top: 2rem;
+  }
+
+  .markdown-body blockquote {
+    padding: 0.75rem 1rem;
+    margin: 1.25rem 0;
+  }
+}
+
+
+/* Sayfalar arası geçiş: yalnızca medya morph öğeleri (galeri kapağı, kare, video) kaplar; root bozulmaz */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+.site-header {
+  view-transition-name: site-header;
+}
+::view-transition-old(.medya-gecis),
+::view-transition-new(.medya-gecis),
+::view-transition-old(lb-photo),
+::view-transition-new(lb-photo),
+::view-transition-old(video-sahne),
+::view-transition-new(video-sahne) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) {
+    animation-duration: 240ms;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  html:active-view-transition-type(ileri)::view-transition-old(root) {
+    animation: 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both vt-cik-ileri;
+  }
+  html:active-view-transition-type(ileri)::view-transition-new(root) {
+    animation: 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both vt-gir-ileri;
+  }
+  html:active-view-transition-type(geri)::view-transition-old(root) {
+    animation: 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both vt-cik-geri;
+  }
+  html:active-view-transition-type(geri)::view-transition-new(root) {
+    animation: 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both vt-gir-geri;
+  }
+}
+@keyframes vt-cik-ileri {
+  to { opacity: 0; transform: translateX(-1.5rem); }
+}
+@keyframes vt-gir-ileri {
+  from { opacity: 0; transform: translateX(1.5rem); }
+}
+@keyframes vt-cik-geri {
+  to { opacity: 0; transform: translateX(1.5rem); }
+}
+@keyframes vt-gir-geri {
+  from { opacity: 0; transform: translateX(-1.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Sayfa metinleri (D1, icerik/sayfalar/*.yaml): içerik yalnızca sade HTML taşır, görünüm burada.
+   Tema değişirse yalnızca bu kurallar değişir; içerik kayıtlarına dokunulmaz. */
+.metin a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--border-hover);
+}
+.metin a:hover {
+  color: var(--text-title);
+}
+.metin.vurgulu a {
+  color: var(--accent-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in oklab, var(--accent-color) 45%, transparent);
+}
+.metin.vurgulu a:hover {
+  color: var(--accent-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.metin.baslik-renkli a {
+  color: var(--text-title);
+  text-decoration-color: currentColor;
+}
+.metin.baslik-renkli a:hover {
+  color: var(--accent-color);
+}
+
+/* İçeriğe geç: yalnızca klavyeyle odaklanınca görünür */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.5rem 0.875rem;
+  border-radius: 6px;
+  background: var(--surface-bg);
+  color: var(--text-title);
+  border: 1px solid var(--border-hover);
+  font-size: 0.875rem;
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+#main-content:focus {
+  outline: none;
+}
+
+/* ==========================================================================
+   LİSTE YÜZEYİ (eski kart sistemi): kutu, zemin ve gölge yok. Öğeler ince bir
+   üst çizgi ve boşlukla ayrılır; görselli öğelerde yalnız kare ve altındaki yazı
+   kalır. Sınıf adları (.kart*) değişmedi; bileşenler src/components/svelte/kart/.
+   ========================================================================== */
+.kart {
+  --kart-ic: 1rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--border-color);
+  padding-top: var(--kart-ic);
+}
+.kart-sik {
+  --kart-ic: 0.75rem;
+}
+/* Görselli öğe: çizgi yok, kare hafif yuvarlatılmış, yazı karenin altında */
+.kart-medyali {
+  border-top: 0;
+  padding-top: 0;
+}
+.kart-medyali > .kart-govde {
+  padding-top: 0.625rem;
+}
+.kart-medya {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  background: var(--surface-subtle);
+}
+.kart-medya img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease;
+}
+.kart-govde {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1;
+  min-width: 0;
+}
+.kart-ust {
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.kart-baslik {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-title);
+  text-wrap: pretty;
+}
+.kart-metin {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+.kart-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: auto;
+  padding-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+/* Etiket: çerçevesiz, yalnız sönük yazı; dekoratif '#' ekran okuyucuda okunmasın */
+.kart-etiket {
+  color: var(--text-subtle);
+}
+.kart-etiket::before {
+  content: '#';
+  content: '#' / '';
+  opacity: 0.6;
+}
+/* Bütün öğeyi kapsayan bağlantı: başlıktaki <a>, ::after ile öğenin tamamını tıklanır yapar */
+.kart-baglanti::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.kart-baglanti:focus-visible {
+  outline: none;
+}
+.kart:has(.kart-baglanti:focus-visible) {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 4px;
+  border-radius: 0.25rem;
+}
+/* Öğe içinde ayrıca tıklanan şeyler (etiket, rozet bağlantısı) bağlantının üstünde kalır */
+.kart-ustte {
+  position: relative;
+  z-index: 2;
+}
+@media (hover: hover) {
+  .kart:has(.kart-baglanti):hover .kart-baslik {
+    color: var(--accent-color);
+  }
+  .kart:has(.kart-baglanti):hover .kart-medya img {
+    opacity: 0.92;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kart-medya img,
+  .markdown-body .yt-video .yt-oynat { transition: none; }
+  .markdown-body .yt-video .yt-ac:hover .yt-oynat { transform: none; }
+}
+
+/* Izgara: öğe en az --kart-en genişlikte, sütun sayısı alana göre */
+.kart-izgara {
+  --kart-en: 17rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--kart-en)), 1fr));
+  gap: 1.5rem 2rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kart-izgara > li {
+  display: flex;
+  min-width: 0;
+  container: kart / inline-size;
+}
+.kart-izgara > li > .kart {
+  flex: 1;
+}
+
+/* Bölüm: başlık + içerik bloğu, üstte ince çizgi */
+.kart-bolum {
+  --kart-ic: 1.5rem;
+  gap: 1rem;
+}
+.kart-bolum > h3:first-child,
+.kart-bolum > header:first-child h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-title);
+}
+
+/* Öğenin kendisi bağlantıysa (önceki/sonraki albüm, kare) */
+a.kart {
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  a.kart:hover .kart-baslik {
+    color: var(--accent-color);
+  }
+}
+a.kart:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 4px;
+  border-radius: 0.25rem;
+}
+
+/* Görselli satırlar: kareler kırpılmaz; aynı satırdaki görseller aynı yükseklikte,
+   genişlik karenin oranından gelir (li'de --ar). Telefonda her öğe tam genişlik. */
+.kart-satirlari {
+  --row-h: 340px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kart-satirlari > li {
+  flex: var(--ar) 1 calc(var(--ar) * var(--row-h));
+  min-width: 0;
+  display: flex;
+}
+.kart-satirlari > li > .kart {
+  flex: 1;
+}
+.kart-satirlari::after {
+  content: '';
+  flex: 999999 1 0;
+}
+.kart-satirlari-kucuk {
+  --row-h: 220px;
+}
+@media (max-width: 767px) {
+  .kart-satirlari { gap: 1.75rem 1rem; }
+  .kart-satirlari:not(.kart-satirlari-kucuk) > li { flex-basis: 100%; }
+}
+/* Telefonda küçük satırlar iki sütunlu ızgaraya döner; kareler yine kırpılmaz */
+@media (max-width: 639px) {
+  .kart-satirlari-kucuk {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1.25rem 0.75rem;
+  }
+  .kart-satirlari-kucuk::after { content: none; }
+  .kart-satirlari-kucuk .kart-baslik { font-size: 0.875rem; }
+}
+
+/* Yazı listeleri satır satır: kutu yok, satırlar ince çizgiyle ayrılır */
+.yazi-satirlari {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border-color);
+}
+.yazi-satirlari > li {
+  border-top: 1px solid var(--border-color);
+}
+
+/* Düğmeler: ana eylem dolu, ikincil kenarlı, hap biçimi */
+.dugme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--text-title);
+  border-radius: 999px;
+  background: var(--text-title);
+  color: var(--canvas-bg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.dugme:hover {
+  opacity: 0.88;
+}
+.dugme-ikincil {
+  background: var(--surface-bg);
+  border-color: var(--control-border);
+  color: var(--text-title);
+}
+.dugme-ikincil:hover {
+  opacity: 1;
+  border-color: var(--text-title);
+}
+.dugme:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+/* ---------- Yazı sayfası: başlık bağlantısı ve kod kopyalama ---------- */
+.markdown-body .baslik-baglanti {
+  display: inline-block;
+  min-width: 1.5rem;
+  margin-left: 0.25rem;
+  text-align: center;
+  font-weight: 400;
+  color: var(--text-subtle);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+.markdown-body :is(h2, h3):hover .baslik-baglanti,
+.markdown-body .baslik-baglanti:focus-visible {
+  opacity: 1;
+}
+.markdown-body .baslik-baglanti:hover {
+  color: var(--accent-color);
+}
+@media (hover: none) {
+  .markdown-body .baslik-baglanti {
+    opacity: 1;
+  }
+}
+/* Kod kopyalama: dokunmatik cihazlarda akış içi satır; imleçli cihazlarda üst-sağ katman */
+.kod-kutusu {
+  display: block;
+  position: relative;
+  margin: 1.75rem 0;
+}
+.kod-kutusu pre {
+  margin: 0;
+}
+.kod-kopya-sar {
+  position: absolute;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.5rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.kod-dil {
+  position: absolute;
+  inset-block-start: 0.55rem;
+  inset-inline-start: 0.85rem;
+  z-index: 1;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-subtle);
+  pointer-events: none;
+}
+.markdown-body pre[data-language] {
+  padding-block-start: 2.25rem;
+}
+@media (hover: none) {
+  .markdown-body pre {
+    padding-block-start: 2.75rem;
+  }
+}
+.kod-kopya-durum {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+  transition: opacity 0.15s ease;
+}
+.kod-kopya-durum:empty {
+  opacity: 0;
+  pointer-events: none;
+}
+.kod-kopyala {
+  min-block-size: var(--target-size, 24px);
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  background: var(--canvas-bg);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.kod-kopyala:hover {
+  color: var(--text-title);
+  border-color: var(--text-title);
+}
+.kod-kopyala[data-copied] {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+.kod-kopyala[data-failed] {
+  color: var(--text-title);
+  border-color: var(--text-title);
+}
+@media (hover: hover) {
+  .kod-kutusu pre:not([data-language]) {
+    padding-inline-end: 5.5rem;
+  }
+  .kod-kopyala {
+    opacity: 0;
+  }
+  .kod-kutusu:hover .kod-kopyala,
+  .kod-kutusu:focus-within .kod-kopyala,
+  .kod-kopyala:focus-visible,
+  .kod-kopyala[data-copied],
+  .kod-kopyala[data-failed] {
+    opacity: 1;
+  }
+}
+
+/* ---------- Yazdırma: yalnızca içerik ---------- */
+@page {
+  margin: 18mm 16mm;
+}
+@media print {
+  .geri-baglanti,
+  .site-header,
+  .site-footer,
+  footer,
+  .skip-link,
+  .kod-kopyala,
+  .kod-kopya-sar,
+  .baslik-baglanti,
+  .yan-icindekiler,
+  .dizin,
+  dialog,
+  #site-menu,
+  .galeri-sekmeler,
+  .alb-nav,
+  .pl,
+  details:not([open]) {
+    display: none !important;
+  }
+  /* Hangi tema seçili olursa olsun kâğıtta açık renkler */
+  :root,
+  html.dark,
+  html.light {
+    color-scheme: light;
+    --canvas-bg: #fff;
+    --surface-bg: #fff;
+    --surface-subtle: #f5f5f4;
+    --border-color: #d4d4d2;
+    --text-title: #000;
+    --text-main: #111;
+    --text-muted: #333;
+    --text-subtle: #555;
+    --accent-color: #a4471d;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  main,
+  .icerik-sutunu {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .markdown-body a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.8em;
+    word-break: break-all;
+  }
+  html.dark .astro-code,
+  html.dark .astro-code span {
+    color: var(--shiki-light) !important;
+  }
+  html.dark .astro-code {
+    background-color: var(--surface-subtle) !important;
+  }
+  html.dark .astro-code span {
+    background-color: transparent !important;
+  }
+  pre,
+  img,
+  figure,
+  table {
+    break-inside: avoid;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+}
+
+/* ==========================================================================
+   TASARIM SİSTEMİ (2026-10-28)
+   İki yazı tipi, iki görev: JetBrains Mono arayüzün sesi (menü, etiket, tarih,
+   sayı, düğme, kod); Source Serif 4 okumanın sesi (başlıklar, giriş ve gövde).
+   Boyutlar akışkan ölçekten (--step-*) gelir; sayfa başına kırılma noktası yok.
+   ========================================================================== */
+.sayfa-basligi,
+.kare-basligi,
+main h2:not(.kart-ust, .footer-col-title, .text-sm, .text-xs),
+main h3:not(.font-mono, .text-xs, .text-sm),
+.kart-baslik,
+.markdown-body :is(h1, h2, h3, h4) {
+  font-family: var(--font-prose);
+  font-optical-sizing: auto;
+  font-variant-ligatures: common-ligatures;
+  letter-spacing: -0.012em;
+}
+/* Kare sayfasında başlık bir fotoğraf açıklaması: serif, sayfa başlığından bir basamak küçük (ADR 0001) */
+.kare-basligi {
+  font-size: var(--step-2);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-title);
+  text-wrap: balance;
+}
+.sayfa-basligi {
+  font-size: var(--step-3);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+  color: var(--text-title);
+  text-wrap: balance;
+}
+.giris-basligi {
+  font-size: var(--step-4);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+.yazi-basligi {
+  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.75rem);
+  line-height: 1.12;
+}
+main h2:not(.kart-ust, .footer-col-title, .text-sm, .text-xs) {
+  font-weight: 600;
+}
+/* Sayfa içi bölüm başlıkları ölçekten büyür; küçük etiket başlıkları (text-sm/xs) mono kalır */
+main h2:is(.text-xl, .text-lg) {
+  font-size: var(--step-2);
+  line-height: 1.2;
+}
+main h3.text-base {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+}
+.kart-baslik {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+/* Liste, künye ve geri bağlantıları: satır yüksekliği 24 px'in altında kalan tek satırlık bağlantılar
+   dokunmatik ekranda en az 24 px yükseklikte seçilsin (WCAG 2.2, 2.5.8) */
+.dokunma,
+.geri-baglanti {
+  display: inline-block;
+  padding-block: 0.1875rem;
+}
+
+/* Sayfa girişleri ve okuma metinleri */
+.sayfa-girisi,
+.yazi-ozet,
+.okuma {
+  font-family: var(--font-prose);
+  font-variant-ligatures: common-ligatures;
+}
+.sayfa-girisi {
+  max-width: 32em;
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.yazi-ozet {
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+.okuma {
+  font-size: var(--step-0);
+  line-height: 1.7;
+  max-width: var(--olcu);
+}
+
+/* Üst satır: küçük, aralıklı, mono; başlığın üstünde bağlam verir */
+.ust-satir {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-color);
+}
+
+/* Yazı gövdesi: ölçü ve bağlantılar */
+.markdown-body > :where(p, ul, ol, blockquote, h2, h3, h4, .yt-video) {
+  max-width: var(--olcu);
+}
+.markdown-body a {
+  text-decoration-color: color-mix(in oklab, var(--accent-color) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.markdown-body a:hover {
+  text-decoration-color: var(--accent-color);
+}
+/* Tablo, kod ve rakam: mono kalır; sayısal ch-width 0.6 normalizasyonu FOUT kaymasını önler */
+.markdown-body :is(table, pre, code, kbd) {
+  font-family: var(--font-code);
+  font-size-adjust: ch-width 0.6;
+}
+.markdown-body table {
+  font-size: 0.8125rem;
+}
+
+/* Bölüm başlıkları: ince çizgi + serif başlık + sağda mono bağlantı (ana sayfa ve iç sayfalar) */
+.bolum-bas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-top: 0.9rem;
+  margin-bottom: 1.5rem;
+  border-top: 1px solid var(--text-title);
+}
+.bolum-bas h2 {
+  font-size: var(--step-2);
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--text-title);
+  letter-spacing: -0.01em;
+}
+.bolum-bas p {
+  margin-top: 0.25rem;
+  max-width: 30em;
+  color: var(--text-muted);
+}
+.bolum-bas > a {
+  padding-block: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--border-hover);
+}
+.bolum-bas > a:hover { color: var(--text-title); }
+
+/* /projeler: tüm projeler listesindeki grup başlıkları */
+.proje-grup-baslik {
+  font-family: var(--font-prose);
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* Tam genişlikte medya: 1024px üstünde sayfa ızgarasına hizalı (ADR 0004);
+   dar ekranda 100vw yerine kapsayıcı dolgusunu (-1.5rem / -1rem) nötrleyerek kenara uzanır */
+.tam-genislik {
+  --kenar: 0px;
+  width: auto;
+  margin-inline: 0;
+}
+@media (max-width: 1023px) {
+  .tam-genislik {
+    --kenar: 1.5rem;
+    margin-inline: -1.5rem;
+  }
+}
+@media (max-width: 639px) {
+  .tam-genislik {
+    --kenar: 1rem;
+    margin-inline: -1rem;
+  }
+}
+
+::selection {
+  background: var(--accent-color);
+  color: var(--canvas-bg);
+}
+
+/* Taban katmandaki p/li kuralı mono yazıyı zorlar; okuma kapları içinde kalıtım geri gelir */
+:is(.sayfa-girisi, .okuma, .markdown-body, .yazi-ozet) :where(p, li, blockquote) {
+  font-family: inherit;
+}
+/* Kısa açıklamalar (bölüm altı, kart metni) okuma sesinde, ama küçük ve sönük */
+.bolum-bas p,
+.kart-metin {
+  font-family: var(--font-prose);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* Dar kart kapsayıcılarında tipografi uyarlaması: .kart-baslik ve .kart-metin tanımlarından sonra */
+@container kart (inline-size < 250px) {
+  .kart-baslik {
+    font-size: 0.9375rem;
+  }
+  .kart-metin {
+    font-size: 0.9rem;
+  }
+}
+@media (max-width: 639px) {
+  .markdown-body blockquote { padding-left: 0.875rem; }
+}
+@media print {
+  .tam-genislik { width: auto; margin-inline: 0; --kenar: 0; }
+  .okuma-ilerleme { display: none !important; }
+}
+
+/* ==========================================================================
+   2026 MODERN WEB PLATFORMU KATMANI
+   @property, @starting-style, scroll-driven animations, scroll-state shadows,
+   customizable <select>, flex-wrap: balance, content-visibility ve P3 gamutu.
+   ========================================================================== */
+
+/* Geniş renk gamutlu (Display P3) ekranlarda sıcak kehribar vurgunun netliği */
+@supports (color: light-dark(#000, #fff)) {
+  @media (color-gamut: p3) {
+    :root {
+      --accent-color: light-dark(color(display-p3 0.64 0.27 0.10), color(display-p3 0.95 0.64 0.36));
+    }
+  }
+}
+
+/* Yatay kaydırma kenar solması (scrollability-affordance-hints):
+   --fade-start ve --fade-end @property ile kayıtlı olmalı; aksi hâlde geçiş atlar.
+   Tablolar kenarlık ve metin okunurluğu için solma yerine gölge kullanır. */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.yatay-solma {
+  --fade-size: 2.25rem;
+  --fade-dir: right;
+  --fade-start-pos: 0;
+  --fade-end-pos: 100%;
+  scroll-padding-inline: var(--fade-size);
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+}
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  .yatay-solma {
+    animation: solma-bas-ac linear both, solma-son-kapat linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+}
+@supports not ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  .yatay-solma {
+    transition: --fade-start 0.2s ease, --fade-end 0.2s ease;
+  }
+  .yatay-solma.daha-bas {
+    --fade-start: var(--fade-size);
+  }
+  .yatay-solma.daha-son {
+    --fade-end: var(--fade-size);
+  }
+}
+@keyframes solma-bas-ac {
+  to { --fade-start: var(--fade-size); }
+}
+@keyframes solma-son-kapat {
+  from { --fade-end: var(--fade-size); }
+}
+
+/* Dikey kaydırma gölgeleri (scrollability-affordance-hints): adlandırılmış scroll-state + scroll() yedeği */
+.dikey-golge {
+  container: dikey-golge / scroll-state;
+  scrollbar-gutter: stable;
+}
+.dikey-golge::before,
+.dikey-golge::after {
+  content: "";
+  display: block;
+  position: sticky;
+  block-size: 0.75rem;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.dikey-golge::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.56)), transparent);
+}
+.dikey-golge::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.56)), transparent);
+}
+@container dikey-golge scroll-state(scrollable: block-start) {
+  .dikey-golge::before { opacity: 1; }
+}
+@container dikey-golge scroll-state(scrollable: block-end) {
+  .dikey-golge::after { opacity: 1; }
+}
+@supports (not (container-type: scroll-state)) and (animation-timeline: scroll()) and (animation-range: 0% 100%) {
+  .dikey-golge::before,
+  .dikey-golge::after {
+    animation: dikey-golge-ac linear both;
+    animation-timeline: scroll();
+  }
+  .dikey-golge::before {
+    animation-range: 0 2rem;
+  }
+  .dikey-golge::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}
+@keyframes dikey-golge-ac {
+  to { opacity: 1; }
+}
+
+/* Üst katman (<dialog> / [popover]) giriş-çıkış animasyonu (animate-to-from-top-layer):
+   transition-behavior: allow-discrete kısaltma dışında ayrı yazılır; Firefox/Safari [data-closing] kullanır. */
+.ust-katman-diyalog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-behavior: allow-discrete;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ust-katman-diyalog {
+    transform: translateY(0.5rem) scale(0.98);
+  }
+}
+.ust-katman-diyalog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+@starting-style {
+  .ust-katman-diyalog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ust-katman-diyalog[open]:where(:not([data-closing])) {
+    transform: none;
+  }
+  @starting-style {
+    .ust-katman-diyalog[open]:where(:not([data-closing])) {
+      transform: translateY(0.5rem) scale(0.98);
+    }
+  }
+}
+.ust-katman-diyalog[data-vt-acilis],
+.ust-katman-diyalog[data-vt-acilis][open] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.ust-katman-diyalog::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+.ust-katman-diyalog[open]:where(:not([data-closing]))::backdrop {
+  background-color: var(--diyalog-perde, rgb(0 0 0 / 0.62));
+}
+@starting-style {
+  .ust-katman-diyalog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgb(0 0 0 / 0);
+  }
+}
+
+.ust-katman-acilir[popover] {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.16s;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-behavior: allow-discrete;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ust-katman-acilir[popover] {
+    transform: translateY(-0.35rem) scale(0.98);
+  }
+}
+.ust-katman-acilir[popover]:is(:popover-open, .\:popover-open, [data-acik]):where(:not([data-closing])) {
+  opacity: 1;
+}
+@starting-style {
+  .ust-katman-acilir[popover]:is(:popover-open, .\:popover-open, [data-acik]):where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ust-katman-acilir[popover]:is(:popover-open, .\:popover-open, [data-acik]):where(:not([data-closing])) {
+    transform: none;
+  }
+  @starting-style {
+    .ust-katman-acilir[popover]:is(:popover-open, .\:popover-open, [data-acik]):where(:not([data-closing])) {
+      transform: translateY(-0.35rem) scale(0.98);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ust-katman-diyalog,
+  .ust-katman-diyalog::backdrop,
+  .ust-katman-acilir[popover] {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Okuma / hikâye ilerleme çubuğu (scroll-progress-indicator): saf CSS, compositor-only scaleX */
+.okuma-ilerleme {
+  position: fixed;
+  inset-block-start: 4rem;
+  inset-inline: 0;
+  z-index: 49;
+  block-size: 2px;
+  background: var(--accent-color);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .okuma-ilerleme {
+      animation: okuma-ilerle auto linear both;
+      animation-timeline: scroll(block root);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .okuma-ilerleme {
+    display: none;
+  }
+}
+@keyframes okuma-ilerle {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Etiket / hap satırlarında yetim öğeyi önleyen dengeleme (Chrome/Edge progressive enhancement) */
+.etiket-dengeli {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+}
+
+/* Özel <select> (branded-select-styling): destekleyen tarayıcılarda top-layer tasarım sistemi menüsü */
+@supports (appearance: base-select) {
+  .ozel-secim,
+  .ozel-secim::picker(select) {
+    appearance: base-select;
+  }
+  .ozel-secim {
+    background-image: none;
+    padding-inline-end: 0.65rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .ozel-secim::picker-icon {
+    color: var(--text-subtle);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ozel-secim::picker-icon {
+      transition: rotate 0.16s ease;
+    }
+  }
+  .ozel-secim:open::picker-icon {
+    rotate: 180deg;
+  }
+  .ozel-secim::picker(select) {
+    margin-block: 0.25rem;
+    padding: 0.3rem;
+    border: 1px solid var(--control-border);
+    border-radius: 0.6rem;
+    background: var(--surface-bg);
+    color: var(--text-main);
+    box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.4);
+    max-block-size: min(20rem, 55dvh);
+  }
+  .ozel-secim option {
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.375rem;
+    color: var(--text-main);
+    gap: 0.45rem;
+  }
+  .ozel-secim option:hover,
+  .ozel-secim option:focus-visible {
+    background: var(--surface-hover);
+    color: var(--text-title);
+  }
+  .ozel-secim option:checked {
+    color: var(--text-title);
+    font-weight: 500;
+  }
+  .ozel-secim option::checkmark {
+    color: var(--accent-color);
+  }
+  .ozel-secim option:disabled {
+    opacity: 0.45;
+  }
+}
+
+/* Uzun yazı listelerinde ekran altı satır ve yıllık bölümlerin çizimini erteleme (ilk ekran hariç) */
+.yazi-satirlari > li:nth-child(n + 8) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 7.5rem;
+}
+.yazi-yil-bolum:nth-of-type(n + 2) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 28rem;
+}
+
+/* Optik dikey metin hizalama (precise-text-alignment): düğme, üst satır ve etiketlerde hayalet satır boşluğunu kırpar */
+.dugme,
+.ust-satir,
+.kart-etiket {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Saf CSS yumuşak <details> açılırı (accordion + animate-to-intrinsic-sizes):
+   desteklemeyen tarayıcılarda (Firefox/Safari) doğal anında açılış korunur */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+  details:not([open])::details-content {
+    block-size: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      transition: block-size, content-visibility, display;
+      transition-duration: 0.25s;
+      transition-timing-function: ease-in-out;
+      transition-behavior: allow-discrete;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .dugme,
+  .dugme-ikincil,
+  .kod-kopyala,
+  dialog,
+  input,
+  select,
+  textarea {
+    border: 1px solid CanvasText;
+  }
+  .dugme:focus-visible,
+  .kart:has(.kart-baglanti:focus-visible),
+  a.kart:focus-visible,
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .okuma-ilerleme {
+    background: Highlight;
+  }
+}
+
+/* ==========================================================================
+   SCORE.OZANOZDIL.COM — GRADE TOKENS (WCAG AA >= 4.5:1 in both themes)
+   Restrained darkroom-compatible hues checked against --canvas-bg,
+   --surface-bg, and --surface-subtle:
+     --grade-a  light #1e6241 (6.35-7.30:1) / dark #78c593 (8.27-9.18:1)
+     --grade-b  light #235a72 (6.59-7.56:1) / dark #78b4cf (7.48-8.30:1)
+     --grade-c  light #7f5712 (5.58-6.41:1) / dark #deb45d (8.75-9.71:1)
+     --grade-d  light #a4471d (5.23-6.00:1) / dark #f0a35e (8.19-9.09:1)
+     --grade-f  light #9c2b35 (6.51-7.47:1) / dark #e68089 (6.33-7.03:1)
+     --grade-na light #56565b (6.35-7.30:1) / dark #a2a5ab (6.90-7.65:1)
+   ========================================================================== */
+:root {
+  --grade-a: light-dark(#1e6241, #78c593);
+  --grade-b: light-dark(#235a72, #78b4cf);
+  --grade-c: light-dark(#7f5712, #deb45d);
+  --grade-d: light-dark(#a4471d, #f0a35e);
+  --grade-f: light-dark(#9c2b35, #e68089);
+  --grade-na: light-dark(#56565b, #a2a5ab);
+}
+
+@supports not (color: light-dark(#000, #fff)) {
+  :root,
+  html.dark {
+    --grade-a: #78c593;
+    --grade-b: #78b4cf;
+    --grade-c: #deb45d;
+    --grade-d: #f0a35e;
+    --grade-f: #e68089;
+    --grade-na: #a2a5ab;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not(.dark) {
+      --grade-a: #1e6241;
+      --grade-b: #235a72;
+      --grade-c: #7f5712;
+      --grade-d: #a4471d;
+      --grade-f: #9c2b35;
+      --grade-na: #56565b;
+    }
+  }
+  html.light {
+    --grade-a: #1e6241;
+    --grade-b: #235a72;
+    --grade-c: #7f5712;
+    --grade-d: #a4471d;
+    --grade-f: #9c2b35;
+    --grade-na: #56565b;
+  }
+}
+
+@media print {
+  :root,
+  html.dark,
+  html.light {
+    --grade-a: #1e6241;
+    --grade-b: #235a72;
+    --grade-c: #7f5712;
+    --grade-d: #a4471d;
+    --grade-f: #9c2b35;
+    --grade-na: #56565b;
+  }
+}
+
