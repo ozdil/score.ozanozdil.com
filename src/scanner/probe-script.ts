@@ -427,12 +427,13 @@ export function buildProbeScript(config: ProbeScriptConfig): string {
 
     if (cmpRoots.indexOf(el) === -1 && !isInsideAny(el, cmpRoots)) {
       var aria = el.getAttribute('aria-label') || '';
-      var elText = normSpace((el.innerText || '').slice(0, 800));
+      var rawElText = normSpace(el.innerText || el.textContent || '');
+      var elText = rawElText.slice(0, 800);
       var looksLikeCookie =
         el !== document.body &&
         el !== document.documentElement &&
-        elText.length > 0 &&
-        elText.length <= 2500 &&
+        rawElText.length > 0 &&
+        rawElText.length <= 2500 &&
         hasCookieText(aria + ' ' + elText) &&
         !hasAdAttr(el);
       if (looksLikeCookie) {

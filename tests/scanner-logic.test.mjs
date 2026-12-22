@@ -695,6 +695,7 @@ test('probe-script excludes CMP backdrop, isolates tall DISMISS cookie wall, and
           if (part === '[role="button"]') return node.getAttribute('role') === 'button';
           if (part === 'input[type="button"]') return node.tagName === 'INPUT' && node.getAttribute('type') === 'button';
           if (part === 'input[type="submit"]') return node.tagName === 'INPUT' && node.getAttribute('type') === 'submit';
+          if (part === '[data-ad-slot]') return node.hasAttribute('data-ad-slot');
           return false;
         };
         const selectors = sel.split(',');
@@ -822,6 +823,32 @@ test('probe-script excludes CMP backdrop, isolates tall DISMISS cookie wall, and
   assert.equal(res2.cookieBanner.present, true);
   assert.equal(res2.interstitialRects.length, 0);
   assert.equal(res2.cookieBanner.hasRejectButton, false);
+
+  // Case 3: Full-viewport fixed app shell with > 2500 chars mentioning çerez/cookie + OK button
+  // must NOT become a CMP root and must NOT suppress an ad slot inside it.
+  const appShell = makeEl('div', {
+    id: 'app',
+    innerText: `Bu sayfa çerez ve cookie politikası hakkında bir bölüm içerir. ${'Uygulama içeriği '.repeat(180)}`,
+    style: { position: 'fixed', zIndex: '1' },
+    rect: { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 },
+  });
+  appShell.append(
+    makeEl('button', {
+      innerText: 'OK',
+      rect: { left: 20, top: 20, right: 80, bottom: 52, width: 60, height: 32 },
+    }),
+  );
+  appShell.append(
+    makeEl('div', {
+      attrs: { 'data-ad-slot': '123456' },
+      style: { position: 'fixed', zIndex: '10' },
+      rect: { left: 300, top: 750, right: 1028, bottom: 840, width: 728, height: 90 },
+    }),
+  );
+  const res3 = await runProbe([appShell]);
+  assert.equal(res3.cookieBanner.present, false);
+  assert.equal(res3.adIframeCount, 1);
+  assert.ok(res3.adRects.some((r) => r.width === 728 && r.height === 90));
 });
 
 test('handleGuardedRoute validates every redirect hop, caps hops, and flags main-frame SSRF', async () => {
